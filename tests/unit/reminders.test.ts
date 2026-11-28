@@ -1,0 +1,94 @@
+import { describe, expect, it } from 'vitest';
+import { shiftDays } from '../../src/core/dates.ts';
+import { planAll, planMonthly } from '../../src/core/reminders.ts';
+import type { NotifyState, TasksDoc } from '../../src/core/types.ts';
+
+const URL = 'https://example.test/app/';
+
+function simulate(due: string, from: string, to: string) {
+  const doc: TasksDoc = { version: 1, reminders: { leadDays: 14, repeatOverdueDays: 3 }, tasks: [{ id: 'x', name: 'X', intervalMonths: 6, lastDone: null, due }] };
+  let state: NotifyState = {};
+  const sent: string[] = [];
+  for (let d = from; d <= to; d = shiftDays(d, 1)) {
+    const r = planMonthly(doc, state, d, URL);
+    state = r.state;
+    sent.push(...r.notifications.map((n) => `${d} ${n.body}`));
+  }
+  return sent;
+}
+
+const foodbag = (): TasksDoc => ({
+  version: 1,
+  tasks: [{
+    id: 'foodbag', name: 'Commander Foodbag', recurrence: 'weekly', dueWeekday: 2, dueLabel: 'mardi soir',
+    remindAt: [{ weekday: 1, hour: 19 }, { weekday: 2, hour: 18 }], lastDone: null, due: '2026-12-01',
+  }],
+});
+
+describe('rappels mensuels', () => {
+  it('J-14, jour J, puis tous les 3 jours', () => {
+    expect(simulate('2027-04-10', '2027-03-01', '2027-04-17')).toEqual([
+      '2027-03-27 À faire dans 14 jours (10/04/2027)',
+      "2027-04-10 À faire aujourd'hui",
+      '2027-04-13 En retard de 3 jours',
+      '2027-04-16 En retard de 6 jours',
+    ]);
+  });
+
+  it('une exécution manquée ne fait pas perdre le rappel', () => {
+    const doc: TasksDoc = { version: 1, tasks: [{ id: 'x', name: 'X', intervalMonths: 6, lastDone: null, due: '2027-04-10' }] };
+    expect(planMonthly(doc, {}, '2027-03-29', URL).notifications).toHaveLength(1);
+  });
+
+  it("cocher la tâche remet l'état à zéro", () => {
+    const doc: TasksDoc = { version: 1, tasks: [{ id: 'x', name: 'X', intervalMonths: 6, lastDone: null, due: '2027-04-10' }] };
+    const r1 = planMonthly(doc, {}, '2027-04-12', URL);
+    const moved: TasksDoc = { ...doc, tasks: [{ id: 'x', name: 'X', intervalMonths: 6, lastDone: '2027-04-12', due: '2027-10-12' }] };
+    const r2 = planMonthly(moved, r1.state, '2027-04-13', URL);
+    expect(r2.notifications).toHaveLength(0);
+    expect(r2.state).toEqual({});
+  });
+
+  it('seulement le matin', () => {
+    const doc: TasksDoc = { version: 1, tasks: [{ id: 'x', name: 'X', intervalMonths: 6, lastDone: null, due: '2027-04-10' }] };
+    expect(planAll(doc, {}, { date: '2027-03-27', hour: 19 }, URL).notifications).toHaveLength(0);
+    expect(planAll(doc, {}, { date: '2027-03-27', hour: 8 }, URL).notifications).toHaveLength(1);
+  });
+});
+
+describe('rappels Foodbag', () => {
+  it('lundi 19 h puis mardi 18 h, une fois chacun', () => {
+    const doc = foodbag();
+    let st: NotifyState = {};
+    const run = (date: string, hour: number) => {
+      const r = planAll(doc, st, { date, hour }, URL);
+      st = r.state;
+      return r.notifications.map((n) => n.body);
+    };
+    expect(run('2026-11-30', 8)).toEqual([]);
+    expect(run('2026-11-30', 18)).toEqual([]);
+    expect(run('2026-11-30', 19)).toEqual(['À faire avant mardi soir.']);
+    expect(run('2026-11-30', 20)).toEqual([]);
+    expect(run('2026-12-01', 17)).toEqual([]);
+    expect(run('2026-12-01', 18)).toEqual(['Dernier rappel : à faire avant ce soir.']);
+    expect(run('2026-12-01', 19)).toEqual([]);
+  });
+
+  it('retard du cron : envoyé jusqu\'à 3 h après, pas au-delà', () => {
+    expect(planAll(foodbag(), {}, { date: '2026-11-30', hour: 22 }, URL).notifications).toHaveLength(1);
+    expect(planAll(foodbag(), {}, { date: '2026-11-30', hour: 23 }, URL).notifications).toHaveLength(0);
+  });
+
+  it('rien si la commande est déjà passée', () => {
+    const doc = foodbag();
+    doc.tasks[0] = { ...doc.tasks[0]!, lastDone: '2026-11-29', due: '2026-12-08' };
+    expect(planAll(doc, {}, { date: '2026-11-30', hour: 19 }, URL).notifications).toHaveLength(0);
+    expect(planAll(doc, {}, { date: '2026-12-01', hour: 18 }, URL).notifications).toHaveLength(0);
+  });
+
+  it("échéance manquée : rappels de la semaine suivante, lien vers l'onglet Repas", () => {
+    const r = planAll(foodbag(), {}, { date: '2026-12-07', hour: 19 }, URL);
+    expect(r.notifications).toHaveLength(1);
+    expect(r.notifications[0]!.url).toBe(`${URL}#repas`);
+  });
+});

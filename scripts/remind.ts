@@ -1,0 +1,118 @@
+// Rappels : lancé par le workflow « Rappels maison » du repo privé, qui récupère ce repo public.
+// Lit les données, décide quoi envoyer (src/core/reminders.ts), envoie en Web Push, met à jour l'état.
+//
+//   node scripts/remind.ts --data <dossier data du repo privé>
+//
+// Variables d'environnement :
+//   VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY   secrets du repo privé
+//   VAPID_SUBJECT     facultatif (URL https ou mailto:)
+//   TEST_PUSH=true    envoie seulement une notification de test ; échoue s'il n'y a aucun appareil
+//   DRY_RUN=true      n'envoie rien, affiche ce qui partirait
+//   TODAY, NOW_HOUR   forcent la date et l'heure (tests)
+import { readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { parseArgs } from 'node:util';
+import { CONFIG } from '../src/core/config.ts';
+import { localNow } from '../src/core/dates.ts';
+import { planAll } from '../src/core/reminders.ts';
+import type { NotifyState, PushMessage, PushSubscriptionRecord } from '../src/core/types.ts';
+import { parseSubscriptions, parseTasksDoc } from '../src/core/validate.ts';
+
+type Sender = (sub: PushSubscriptionRecord, msg: PushMessage) => Promise<void>;
+
+export interface RunOptions {
+  dataDir: string;
+  env: Record<string, string | undefined>;
+  /** Injecté par les tests ; par défaut web-push. */
+  send?: Sender;
+  log?: (line: string) => void;
+}
+
+const readJson = async (dir: string, file: string): Promise<unknown> => {
+  try {
+    return JSON.parse(await readFile(path.join(dir, file), 'utf8'));
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw e;
+  }
+};
+const writeJson = (dir: string, file: string, v: unknown) => writeFile(path.join(dir, file), `${JSON.stringify(v, null, 2)}\n`);
+const file = (p: string) => path.basename(p);
+
+async function webPushSender(env: RunOptions['env']): Promise<Sender> {
+  const pub = env.VAPID_PUBLIC_KEY;
+  const priv = env.VAPID_PRIVATE_KEY;
+  if (!pub || !priv) throw new Error('Secrets VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY manquants dans le repo privé.');
+  const webpush = await import('web-push');
+  webpush.setVapidDetails(env.VAPID_SUBJECT || CONFIG.appUrl, pub, priv);
+  return async (sub, msg) => {
+    await webpush.sendNotification(sub, JSON.stringify(msg), { TTL: 86_400, urgency: 'normal' });
+  };
+}
+
+/** Retourne le code de sortie : 0 = ok, 1 = échec à signaler (GitHub envoie alors un e-mail). */
+export async function run({ dataDir, env, send, log = console.log }: RunOptions): Promise<number> {
+  const dry = env.DRY_RUN === 'true';
+  const test = env.TEST_PUSH === 'true';
+  const doc = parseTasksDoc(await readJson(dataDir, file(CONFIG.paths.tasks)));
+  const real = localNow(doc.timezone ?? CONFIG.timeZone);
+  const now = { date: env.TODAY || real.date, hour: env.NOW_HOUR ? Number(env.NOW_HOUR) : real.hour };
+
+  // Clé publique publiée pour que l'app puisse s'abonner.
+  if (env.VAPID_PUBLIC_KEY) {
+    const cur = (await readJson(dataDir, file(CONFIG.paths.vapid))) as { publicKey?: string } | null;
+    if (cur?.publicKey !== env.VAPID_PUBLIC_KEY) await writeJson(dataDir, file(CONFIG.paths.vapid), { publicKey: env.VAPID_PUBLIC_KEY });
+  }
+
+  const state = ((await readJson(dataDir, file(CONFIG.paths.notifyState))) ?? {}) as NotifyState;
+  const plan = test
+    ? { notifications: [{ title: 'Maison', body: 'Notification de test : tout fonctionne.', tag: 'test', url: CONFIG.appUrl }], state }
+    : planAll(doc, state, now, CONFIG.appUrl);
+
+  log(`${now.date} ${now.hour} h : ${plan.notifications.length} notification(s)${test ? ' (test)' : ''}`);
+  for (const n of plan.notifications) log(`  - ${n.title} : ${n.body}`);
+
+  const subs = parseSubscriptions(await readJson(dataDir, file(CONFIG.paths.subscriptions)));
+  if (dry) {
+    if (!test) await writeJson(dataDir, file(CONFIG.paths.notifyState), plan.state);
+    return 0;
+  }
+  if (!plan.notifications.length) {
+    await writeJson(dataDir, file(CONFIG.paths.notifyState), plan.state);
+    return 0;
+  }
+  if (!subs.length) {
+    // On n'enregistre pas l'état : les rappels partiront dès qu'un appareil sera abonné.
+    log("Aucun appareil abonné : ouvre l'app sur l'iPhone, Réglages → Activer les notifications.");
+    return test ? 1 : 0;
+  }
+
+  const sender = send ?? (await webPushSender(env));
+  const alive: PushSubscriptionRecord[] = [];
+  let delivered = 0;
+  for (const sub of subs) {
+    let expired = false;
+    for (const n of plan.notifications) {
+      try {
+        await sender(sub, n);
+        delivered++;
+      } catch (e) {
+        const status = (e as { statusCode?: number }).statusCode;
+        if (status === 404 || status === 410) { expired = true; log(`Abonnement expiré retiré (${sub.device ?? 'appareil'})`); break; }
+        log(`Échec d'envoi (${status ?? (e as Error).message})`);
+      }
+    }
+    if (!expired) alive.push(sub);
+  }
+  if (alive.length !== subs.length) await writeJson(dataDir, file(CONFIG.paths.subscriptions), alive);
+  if (delivered > 0 && !test) await writeJson(dataDir, file(CONFIG.paths.notifyState), plan.state);
+  log(`${delivered} envoi(s) réussi(s) sur ${subs.length} appareil(s).`);
+  return delivered > 0 ? 0 : 1;
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const { values } = parseArgs({ options: { data: { type: 'string', default: 'data' } } });
+  run({ dataDir: path.resolve(values.data ?? 'data'), env: process.env })
+    .then((code) => { process.exitCode = code; })
+    .catch((e: Error) => { console.error(e.message); process.exitCode = 1; });
+}

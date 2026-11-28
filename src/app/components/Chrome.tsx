@@ -1,0 +1,116 @@
+// Habillage commun : grand titre, barre compacte, barre d'onglets, tirer pour actualiser.
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { weeklyState } from '../../core/tasks.ts';
+import { load } from '../actions.ts';
+import { settingsOpen, tab, TAB_TITLES, tasks, today, type Tab } from '../state.ts';
+import { Gear, TabHouse, TabMeals, TabStats } from './Icons.tsx';
+
+const openSettings = () => { settingsOpen.value = true; };
+
+/** Grand titre ; une barre compacte prend le relais quand il sort de l'écran. */
+export function TitleBar() {
+  const title = TAB_TITLES[tab.value];
+  const row = useRef<HTMLDivElement>(null);
+  const [compact, setCompact] = useState(false);
+  useEffect(() => {
+    if (!row.current || !('IntersectionObserver' in window)) return;
+    const io = new IntersectionObserver(([e]) => setCompact(!e?.isIntersecting), { rootMargin: '-44px 0px 0px 0px' });
+    io.observe(row.current);
+    return () => io.disconnect();
+  }, []);
+  return (
+    <>
+      <header id="navbar" class={`navbar${compact ? ' show' : ''}`}>
+        <span class="navbar-title" aria-hidden="true">{title}</span>
+        <button class="icon-btn navbar-btn" aria-label="Réglages" tabIndex={compact ? 0 : -1} onClick={openSettings}><Gear /></button>
+      </header>
+      <div class="title-row" id="title-row" ref={row}>
+        <h1 class="large-title" id="large-title">{title}</h1>
+        <button class="icon-btn" id="open-settings" aria-label="Réglages" onClick={openSettings}><Gear /></button>
+      </div>
+    </>
+  );
+}
+
+const TABS: ReadonlyArray<{ id: Tab; label: string; Icon: typeof TabHouse }> = [
+  { id: 'maison', label: 'Maison', Icon: TabHouse },
+  { id: 'repas', label: 'Repas', Icon: TabMeals },
+  { id: 'stats', label: 'Stats', Icon: TabStats },
+];
+
+export function TabBar() {
+  const urgent = weeklyState(tasks.value, today.value)?.urgent ?? false;
+  return (
+    <nav class="tabbar" id="tabbar" aria-label="Sections">
+      {TABS.map(({ id, label, Icon }) => (
+        <a
+          key={id}
+          href={`#${id}`}
+          class="tab"
+          data-tab={id}
+          aria-current={tab.value === id ? 'page' : undefined}
+          onClick={(e) => { e.preventDefault(); history.replaceState(null, '', `#${id}`); tab.value = id; }}
+        >
+          {id === 'repas' && urgent && <span class="tab-dot" id="repas-dot" aria-label="Commande Foodbag à passer" />}
+          <Icon />
+          <span>{label}</span>
+        </a>
+      ))}
+    </nav>
+  );
+}
+
+/** Tirer la page vers le bas pour relire les données. */
+export function PullToRefresh() {
+  const [pull, setPull] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [back, setBack] = useState(false);
+  const TRIGGER = 72;
+  useEffect(() => {
+    let y0: number | null = null;
+    let p = 0;
+    let running = false;
+    const start = (e: TouchEvent) => {
+      if (running || window.scrollY > 0 || document.querySelector('dialog[open]')) return;
+      y0 = e.touches[0]?.clientY ?? null;
+      p = 0;
+      setBack(false);
+    };
+    const move = (e: TouchEvent) => {
+      if (y0 === null) return;
+      p = Math.max(0, ((e.touches[0]?.clientY ?? y0) - y0) * 0.55);
+      setPull(p);
+    };
+    const end = async () => {
+      if (y0 === null) return;
+      y0 = null;
+      setBack(true);
+      if (p < TRIGGER) { setPull(0); return; }
+      running = true;
+      setBusy(true);
+      await load();
+      setBusy(false);
+      setPull(0);
+      running = false;
+    };
+    window.addEventListener('touchstart', start, { passive: true });
+    window.addEventListener('touchmove', move, { passive: true });
+    window.addEventListener('touchend', end);
+    return () => {
+      window.removeEventListener('touchstart', start);
+      window.removeEventListener('touchmove', move);
+      window.removeEventListener('touchend', end);
+    };
+  }, []);
+  const y = busy ? 20 : Math.min(pull, 110) * 0.6 - 40;
+  return (
+    <div
+      class={`ptr${busy ? ' loading' : ''}${back ? ' back' : ''}`}
+      id="ptr"
+      aria-hidden="true"
+      style={{ '--pull': `${y}px`, '--pull-o': String(busy ? 1 : Math.min(1, pull / TRIGGER)), '--pull-r': `${pull * 3}deg` }}
+    >
+      <span class="ptr-spinner" />
+    </div>
+  );
+}

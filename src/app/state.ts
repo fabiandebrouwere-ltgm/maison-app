@@ -1,0 +1,55 @@
+// État de l'app (signaux Preact) : une seule source de vérité, lue par les composants.
+import { computed, signal } from '@preact/signals';
+import { CONFIG } from '../core/config.ts';
+import { todayIn } from '../core/dates.ts';
+import { emptyMeals, type Period } from '../core/meals.ts';
+import type { ISODate, MealsDoc, PushSubscriptionRecord, TasksDoc } from '../core/types.ts';
+import { parseMealsDoc, parseTasksDoc } from '../core/validate.ts';
+import { GitHubClient } from './services/github.ts';
+import { KEYS, storage } from './services/storage.ts';
+import type { NotifState } from './services/push.ts';
+
+export type Tab = 'maison' | 'repas' | 'stats';
+export const TABS: readonly Tab[] = ['maison', 'repas', 'stats'];
+export const TAB_TITLES: Record<Tab, string> = { maison: 'Maison', repas: 'Repas', stats: 'Statistiques' };
+
+export const token = signal<string | null>(storage.get(KEYS.token));
+export const client = computed(() => (token.value ? new GitHubClient(token.value) : null));
+
+export const today = signal<ISODate>(todayIn(CONFIG.timeZone));
+export const refreshToday = () => { today.value = todayIn(CONFIG.timeZone); };
+
+export const tasks = signal<TasksDoc | null>(storage.getJson(KEYS.tasks, parseTasksDoc));
+export const meals = signal<MealsDoc>(storage.getJson(KEYS.meals, parseMealsDoc) ?? emptyMeals());
+export const subscriptions = signal<PushSubscriptionRecord[]>([]);
+export const vapidKey = signal<string | null>(storage.get(KEYS.vapid));
+export const notif = signal<NotifState | null>(null);
+
+/** Tâches en cours d'enregistrement : on ne peut pas les recocher avant la fin. */
+export const saving = signal<ReadonlySet<string>>(new Set());
+export const loadStatus = signal<{ text: string; error: boolean; at: Date | null }>({ text: '', error: false, at: null });
+export const mealsSaveState = signal<'' | 'saving' | 'saved'>('');
+
+export const tab = signal<Tab>('maison');
+export const selectedDay = signal<ISODate>(today.value);
+export const period = signal<Period>('7');
+
+/** Incrémenté après « fait » / « annuler » pour animer le déplacement des lignes. */
+export const listMoveTick = signal(0);
+
+/** Tâche ouverte dans la feuille « Marquer comme fait ». */
+export const openTaskId = signal<string | null>(null);
+export const settingsOpen = signal(false);
+
+export interface ToastData {
+  id: number;
+  text: string;
+  error: boolean;
+  action?: { label: string; run: () => void };
+  duration: number;
+}
+export const toast = signal<ToastData | null>(null);
+let toastId = 0;
+export function showToast(text: string, opts: { error?: boolean; action?: ToastData['action']; duration?: number } = {}) {
+  toast.value = { id: ++toastId, text, error: opts.error ?? false, duration: opts.duration ?? (opts.action ? 6000 : 4500), ...(opts.action ? { action: opts.action } : {}) };
+}

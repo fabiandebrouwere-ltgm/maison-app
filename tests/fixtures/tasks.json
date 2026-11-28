@@ -1,0 +1,78 @@
+{
+  "version": 1,
+  "timezone": "Europe/Brussels",
+  "reminders": {
+    "leadDays": 14,
+    "repeatOverdueDays": 3
+  },
+  "tasks": [
+    {
+      "id": "nv30",
+      "name": "Cartouche NV30",
+      "category": "Eau de pluie",
+      "intervalMonths": 6,
+      "lastDone": "2026-10-10",
+      "due": "2027-04-10"
+    },
+    {
+      "id": "charbon",
+      "name": "Charbon actif",
+      "category": "Eau de pluie",
+      "intervalMonths": 6,
+      "lastDone": "2026-10-10",
+      "due": "2027-04-10"
+    },
+    {
+      "id": "uv-cintropur",
+      "name": "Lampe UV Cintropur",
+      "category": "Eau de pluie",
+      "intervalMonths": 12,
+      "lastDone": "2026-10-10",
+      "due": "2027-10-10"
+    },
+    {
+      "id": "uv-piscine",
+      "name": "Lampe UV piscine 75 W",
+      "category": "Piscine",
+      "intervalMonths": 24,
+      "lastDone": null,
+      "due": "2027-03-20"
+    },
+    {
+      "id": "chaussures-run",
+      "name": "Chaussures de run",
+      "category": "Sport",
+      "intervalMonths": 10,
+      "lastDone": "2026-11-01",
+      "due": "2027-09-01"
+    },
+    {
+      "id": "jeton-github",
+      "name": "Renouveler le jeton GitHub de l'app",
+      "category": "App",
+      "intervalMonths": 12,
+      "lastDone": "2026-11-28",
+      "due": "2027-11-28"
+    },
+    {
+      "id": "foodbag",
+      "name": "Commander Foodbag",
+      "category": "Repas",
+      "recurrence": "weekly",
+      "dueWeekday": 2,
+      "dueLabel": "mardi soir",
+      "remindAt": [
+        {
+          "weekday": 1,
+          "hour": 19
+        },
+        {
+          "weekday": 2,
+          "hour": 18
+        }
+      ],
+      "lastDone": null,
+      "due": "2026-12-01"
+    }
+  ]
+}

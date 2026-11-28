@@ -1,40 +1,64 @@
 # Maison
 
-PWA personnelle, trois onglets :
+PWA personnelle installée sur iPhone, trois onglets :
 
-- **Maison** : rappels d'entretien (prochaine échéance, liste, « Marquer comme fait »).
-- **Repas** : commande Foodbag de la semaine, et pour chaque repas du jour (petit-déj, midi, soir) qui l'a préparé (moi, quelqu'un d'autre, N.A.) et s'il s'agit d'un Foodbag.
-- **Stats** : % des repas Foodbag préparés par moi, % des repas préparés par moi (N.A. exclus), répartition par repas.
+- **Maison** : rappels d'entretien (prochaine échéance, liste, « Marquer comme fait » avec annulation).
+- **Repas** : commande Foodbag de la semaine ; pour chaque repas (petit-déj, midi, soir), qui l'a préparé (moi, quelqu'un d'autre, N.A.) et s'il s'agit d'un Foodbag.
+- **Statistiques** : part des repas Foodbag préparés par moi, part des repas préparés par moi (N.A. exclus), répartition par repas.
 
-Notifications push sur iPhone pour les échéances et la commande Foodbag (lundi 19 h, mardi 18 h).
+Notifications push : 14 jours avant chaque échéance, le jour même, puis tous les 3 jours en cas de retard ; Foodbag le lundi vers 19 h et le mardi vers 18 h.
 
-- **App :** https://fabiandebrouwere-ltgm.github.io/maison-app/
-- **Données et rappels :** repo privé `maison-app-private` (lu et écrit par l'app avec un jeton GitHub stocké sur l'appareil).
+**App :** https://fabiandebrouwere-ltgm.github.io/maison-app/
 
-Ce repo ne contient que du code statique, sans aucune donnée ni secret.
+## Architecture
 
-## Installer sur iPhone
+```
+iPhone (PWA, ce repo)  ──jeton GitHub──▶  api.github.com  ──▶  repo privé maison-app-private/data/*.json
+                                                                       ▲
+GitHub Actions du repo privé (chaque jour + lundi/mardi soir) ─────────┘
+   └─ récupère ce repo et lance scripts/remind.ts ──Web Push──▶ iPhone
+```
 
-1. Ouvrir l'URL dans **Safari**.
-2. **Partager → Sur l'écran d'accueil**, puis ouvrir l'app depuis l'icône.
-3. Coller le jeton GitHub (fine-grained, limité à `maison-app-private`) :
-   - *Contents* : lecture et écriture (obligatoire) ;
-   - *Actions* : lecture et écriture (facultatif, pour le bouton « Envoyer une notification de test »).
-4. **Réglages → Activer les notifications.**
+- **Aucun serveur.** Les données sont des fichiers JSON dans le repo privé ; chaque modification est un commit (historique et retour arrière gratuits).
+- **Ce repo est public et ne contient aucune donnée ni secret.** Les clés de notification sont dans les Secrets du repo privé.
+- **Une seule source pour les règles métier** : `src/core/` est utilisé à la fois par l'app et par le script de rappels.
 
-Les notifications web exigent iOS 16.4 ou plus et une app ouverte depuis l'écran d'accueil.
-
-## Fichiers
-
-| Fichier | Rôle |
+| Dossier | Contenu |
 |---|---|
-| `index.html`, `styles.css`, `app.js` | Interface |
-| `config.js` | Repo, branche et chemins des données |
-| `sw.js` | Hors ligne et réception des notifications |
-| `manifest.webmanifest`, `icons/` | Installation sur l'écran d'accueil |
+| `src/core/` | Règles métier pures, sans navigateur ni réseau : dates, tâches, rappels, repas, validation des fichiers |
+| `src/app/` | Interface Preact : `state.ts` (signaux), `actions.ts` (lectures/écritures), `services/` (GitHub, notifications, stockage), `components/` |
+| `src/sw/` | Modèle du service worker (version et liste des fichiers injectées au build) |
+| `scripts/` | `remind.ts` (rappels, lancé par le repo privé), `gen-keys.ts` (clés VAPID, une fois) |
+| `tests/unit/` | Vitest : cœur métier et script de rappels |
+| `tests/e2e/` | Playwright : parcours complets sur la version construite, GitHub simulé, date fixée au 28/11/2026 |
 
-Après une modification de `sw.js` ou des fichiers mis en cache, incrémente `CACHE` dans `sw.js`.
+## Sécurité
 
-## Publication
+- **Jeton** : fine-grained, limité au repo privé (*Contents* lecture/écriture, *Actions* lecture/écriture pour le bouton de test). Il ne peut pas modifier les workflows. Stocké sur l'appareil, envoyé uniquement à `api.github.com`.
+- **Politique de sécurité du contenu** (ajoutée au build) : seuls les scripts de l'app s'exécutent et le réseau ne sort que vers `api.github.com`. Même en cas d'injection, le jeton ne peut pas partir ailleurs.
+- **Données validées** à la lecture (`src/core/validate.ts`) : un fichier corrompu affiche une erreur claire au lieu de planter.
+- **Actions GitHub épinglées** par empreinte de commit ; Dependabot propose les mises à jour chaque mois, la CI les teste.
+- Le repo privé exécute le code de ce repo (`main`) : seul le propriétaire peut y pousser.
 
-GitHub Pages : *Settings → Pages → Deploy from a branch → `main` / `(root)`*.
+## Développer
+
+```sh
+npm ci
+npm run dev          # serveur local
+npm run check        # types + tests unitaires + build + tests de bout en bout (comme la CI)
+```
+
+Tests de bout en bout avec un Chrome déjà installé : `CHROME_PATH=/chemin/vers/chrome npm run e2e`.
+
+Chaque push sur `main` passe la CI ; si tout est vert, la nouvelle version est publiée sur GitHub Pages et l'iPhone la récupère à la réouverture de l'app.
+
+## Ajouter une tâche
+
+Dans `maison-app-private/data/tasks.json` :
+
+```json
+{ "id": "filtres-vmc", "name": "Filtres VMC", "category": "Maison", "intervalMonths": 6, "lastDone": "2026-11-01", "due": "2027-05-01" }
+```
+
+Tâche hebdomadaire : `"recurrence": "weekly"`, `"dueWeekday"` (0 = dimanche), `"remindAt": [{ "weekday": 1, "hour": 19 }]`.
+Les catégories avec icône : Eau de pluie, Piscine, Sport, App, Repas (les autres ont une coche grise) — voir `src/app/components/primitives.tsx`.

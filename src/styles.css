@@ -254,7 +254,7 @@ input[type=password], .date-input {
 html.locked, html.locked body { overflow: hidden; }
 .grabber { touch-action: none; }
 .sheet-head { touch-action: none; }
-.sheet-inner { padding: 8px var(--pad) calc(env(safe-area-inset-bottom) + 12px); display: flex; flex-direction: column; gap: 10px; }
+.sheet-inner { padding: 8px var(--pad) calc(env(safe-area-inset-bottom) + 12px); }
 .grabber { width: 36px; height: 5px; border-radius: 3px; background: var(--label-3); margin: 0 auto 8px; }
 .sheet-head { display: flex; align-items: center; gap: 12px; margin: 4px 0 8px; }
 .sheet-head .tile { width: 44px; height: 44px; border-radius: 10px; }
@@ -477,3 +477,7 @@ html.locked, html.locked body { overflow: hidden; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .toast-check { stroke-dashoffset: 0; }
 }
+
+/* ---------- formulaires des feuilles ---------- */
+.sheet-form { display: flex; flex-direction: column; gap: 10px; }
+.sheet-form .section-header { margin: 14px var(--pad) 0; }
