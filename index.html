@@ -18,7 +18,7 @@
 <body>
   <!-- Barre compacte : apparaît quand le grand titre sort de l'écran -->
   <header class="navbar" id="navbar">
-    <span class="navbar-title" aria-hidden="true">Maison</span>
+    <span class="navbar-title" id="navbar-title" aria-hidden="true">Maison</span>
     <button class="icon-btn navbar-btn" data-settings aria-label="Réglages" tabindex="-1"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M19.18 10.22 L21.49 10.57 L21.49 13.43 L19.18 13.78 L18.34 15.82 L19.72 17.70 L17.70 19.72 L15.82 18.34 L13.78 19.18 L13.43 21.49 L10.57 21.49 L10.22 19.18 L8.18 18.34 L6.30 19.72 L4.28 17.70 L5.66 15.82 L4.82 13.78 L2.51 13.43 L2.51 10.57 L4.82 10.22 L5.66 8.18 L4.28 6.30 L6.30 4.28 L8.18 5.66 L10.22 4.82 L10.57 2.51 L13.43 2.51 L13.78 4.82 L15.82 5.66 L17.70 4.28 L19.72 6.30 L18.34 8.18 Z"/><circle cx="12" cy="12" r="3.1"/></g></svg></button>
   </header>
 
@@ -29,7 +29,7 @@
   <section id="setup" class="setup" hidden>
     <img src="icons/apple-touch-icon.png" alt="" class="setup-icon" width="88" height="88">
     <h1>Maison</h1>
-    <p class="setup-lede">Les rappels d'entretien qui reviennent tous les quelques mois, au bon moment.</p>
+    <p class="setup-lede">L'entretien de la maison et les repas de la semaine, au même endroit.</p>
     <form id="setup-form" class="setup-form">
       <label for="token" class="field-label">Jeton GitHub</label>
       <input id="token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…" required>
@@ -42,21 +42,71 @@
   <!-- Application -->
   <main id="app" class="app" hidden>
     <div class="title-row" id="title-row">
-      <h1 class="large-title">Maison</h1>
-      <button class="icon-btn" id="open-settings" data-settings aria-label="Réglages">
-        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M19.18 10.22 L21.49 10.57 L21.49 13.43 L19.18 13.78 L18.34 15.82 L19.72 17.70 L17.70 19.72 L15.82 18.34 L13.78 19.18 L13.43 21.49 L10.57 21.49 L10.22 19.18 L8.18 18.34 L6.30 19.72 L4.28 17.70 L5.66 15.82 L4.82 13.78 L2.51 13.43 L2.51 10.57 L4.82 10.22 L5.66 8.18 L4.28 6.30 L6.30 4.28 L8.18 5.66 L10.22 4.82 L10.57 2.51 L13.43 2.51 L13.78 4.82 L15.82 5.66 L17.70 4.28 L19.72 6.30 L18.34 8.18 Z"/><circle cx="12" cy="12" r="3.1"/></g></svg>
-      </button>
+      <h1 class="large-title" id="large-title">Maison</h1>
+      <button class="icon-btn" id="open-settings" data-settings aria-label="Réglages"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M19.18 10.22 L21.49 10.57 L21.49 13.43 L19.18 13.78 L18.34 15.82 L19.72 17.70 L17.70 19.72 L15.82 18.34 L13.78 19.18 L13.43 21.49 L10.57 21.49 L10.22 19.18 L8.18 18.34 L6.30 19.72 L4.28 17.70 L5.66 15.82 L4.82 13.78 L2.51 13.43 L2.51 10.57 L4.82 10.22 L5.66 8.18 L4.28 6.30 L6.30 4.28 L8.18 5.66 L10.22 4.82 L10.57 2.51 L13.43 2.51 L13.78 4.82 L15.82 5.66 L17.70 4.28 L19.72 6.30 L18.34 8.18 Z"/><circle cx="12" cy="12" r="3.1"/></g></svg></button>
     </div>
 
-    <div id="prompt" class="prompt" hidden></div>
+    <!-- Onglet Maison -->
+    <section class="view" id="view-maison" data-title="Maison">
+      <div id="prompt" class="prompt" hidden></div>
+      <section id="hero" class="hero" aria-live="polite"></section>
+      <h2 class="section-header" id="upcoming-header" hidden>À venir</h2>
+      <ul id="list" class="group"></ul>
+    </section>
 
-    <section id="hero" class="hero" aria-live="polite"></section>
+    <!-- Onglet Repas -->
+    <section class="view" id="view-repas" data-title="Repas" hidden>
+      <div id="foodbag-card" class="foodbag-card"></div>
 
-    <h2 class="section-header" id="upcoming-header" hidden>À venir</h2>
-    <ul id="list" class="group"></ul>
+      <div class="week" id="week">
+        <div class="week-head">
+          <button class="icon-btn small" id="week-prev" aria-label="Semaine précédente"><svg width="10" height="16" viewBox="0 0 10 16" aria-hidden="true"><path d="M8 2 2 8l6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <span class="week-label" id="week-label"></span>
+          <button class="icon-btn small" id="week-next" aria-label="Semaine suivante"><svg width="10" height="16" viewBox="0 0 10 16" aria-hidden="true"><path d="m2 2 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        </div>
+        <div class="week-days" id="week-days" role="tablist" aria-label="Jour"></div>
+      </div>
+
+      <h2 class="section-header" id="day-title"></h2>
+      <ul class="group meals" id="meals"></ul>
+      <p class="footnote pad" id="meals-help">Touche à nouveau un choix pour l'effacer. Foodbag : repas plus long à préparer.</p>
+    </section>
+
+    <!-- Onglet Stats -->
+    <section class="view" id="view-stats" data-title="Statistiques" hidden>
+      <div class="segmented period" id="period" role="radiogroup" aria-label="Période">
+        <span class="seg-thumb" aria-hidden="true"></span>
+        <label><input type="radio" name="period" value="7" checked><span>7 jours</span></label>
+        <label><input type="radio" name="period" value="30"><span>30 jours</span></label>
+        <label><input type="radio" name="period" value="all"><span>Tout</span></label>
+      </div>
+      <div class="metrics" id="metrics"></div>
+      <h2 class="section-header">Qui a cuisiné, par repas</h2>
+      <div class="card chart-card" id="by-meal"></div>
+      <h2 class="section-header">Totaux</h2>
+      <dl class="group facts" id="totals"></dl>
+      <p class="footnote pad" id="coverage"></p>
+    </section>
 
     <p id="status" class="status" role="status"></p>
   </main>
+
+  <!-- Barre d'onglets -->
+  <nav class="tabbar" id="tabbar" aria-label="Sections" hidden>
+    <a href="#maison" class="tab" data-tab="maison">
+      <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="currentColor" d="M11.3 3.3a1 1 0 0 1 1.4 0l7.6 7.2c.4.4.7.9.7 1.5v7.5c0 1-.8 1.8-1.8 1.8h-4v-5.1a1.2 1.2 0 0 0-1.2-1.2h-4a1.2 1.2 0 0 0-1.2 1.2v5.1h-4c-1 0-1.8-.8-1.8-1.8V12c0-.6.3-1.1.7-1.5l7.6-7.2Z"/></svg>
+      <span>Maison</span>
+    </a>
+    <a href="#repas" class="tab" data-tab="repas">
+      <span class="tab-dot" id="repas-dot" hidden></span>
+      <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="currentColor" d="M6.2 2.5c.4 0 .8.3.8.8v5h1V3.3a.8.8 0 0 1 1.5 0v5h1V3.3a.8.8 0 0 1 1.5 0V9a3.3 3.3 0 0 1-2.8 3.3v8.3a1.2 1.2 0 0 1-2.4 0v-8.3A3.3 3.3 0 0 1 4 9V3.3c0-.5.3-.8.8-.8h1.4Zm11.6 0c.7 0 1.2.5 1.2 1.2v16.9a1.2 1.2 0 0 1-2.4 0V15h-1.5c-.6 0-1-.5-1-1V8.2c0-3.2 1.6-5.7 3.7-5.7Z"/></svg>
+      <span>Repas</span>
+    </a>
+    <a href="#stats" class="tab" data-tab="stats">
+      <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="currentColor" d="M4.5 13h2.8c.7 0 1.2.5 1.2 1.2v5.6c0 .7-.5 1.2-1.2 1.2H4.5c-.7 0-1.2-.5-1.2-1.2v-5.6c0-.7.5-1.2 1.2-1.2Zm6.1-5h2.8c.7 0 1.2.5 1.2 1.2v10.6c0 .7-.5 1.2-1.2 1.2h-2.8c-.7 0-1.2-.5-1.2-1.2V9.2c0-.7.5-1.2 1.2-1.2Zm6.1-5h2.8c.7 0 1.2.5 1.2 1.2v15.6c0 .7-.5 1.2-1.2 1.2h-2.8c-.7 0-1.2-.5-1.2-1.2V4.2c0-.7.5-1.2 1.2-1.2Z"/></svg>
+      <span>Stats</span>
+    </a>
+  </nav>
 
   <!-- Feuille : marquer une tâche comme faite -->
   <dialog id="task-sheet" class="sheet" aria-labelledby="sheet-title">

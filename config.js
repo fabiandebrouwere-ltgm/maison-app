@@ -9,3 +9,4 @@ window.MAISON_CONFIG = {
   workflow: 'remind.yml',
   timeZone: 'Europe/Brussels',
 };
+window.MAISON_CONFIG.mealsPath = 'data/meals.json';

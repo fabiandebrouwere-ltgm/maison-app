@@ -21,6 +21,13 @@
   const toUtc = (iso) => { const [y, m, d] = iso.split('-').map(Number); return Date.UTC(y, m - 1, d); };
   const daysBetween = (a, b) => Math.round((toUtc(b) - toUtc(a)) / 86400000);
   const shiftDays = (iso, n) => new Date(toUtc(iso) + n * 86400000).toISOString().slice(0, 10);
+  const weekdayOf = (iso) => new Date(toUtc(iso)).getUTCDay(); // 0 = dimanche
+  // Tâche hebdomadaire : une échéance passée sans être cochée glisse à la semaine suivante.
+  const weeklyDue = (due, ref) => { let d = due; while (d < ref) d = shiftDays(d, 7); return d; };
+  const isWeekly = (t) => t.recurrence === 'weekly';
+  const nextDue = (t, date) => (isWeekly(t) ? shiftDays(weeklyDue(t.due, date), 7) : addMonths(date, t.intervalMonths));
+  const fmt = (iso, opts) => new Intl.DateTimeFormat('fr-BE', { ...opts, timeZone: 'UTC' }).format(new Date(toUtc(iso)));
+  const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
   const addMonths = (iso, months) => {
     const [y, m, d] = iso.split('-').map(Number);
     const t = new Date(Date.UTC(y, m - 1 + months, 1));
@@ -42,6 +49,7 @@
     shoe: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4.2 6.6h2.2c.5 0 .9.3 1.1.8l.6 1.6 1.7-.9a1 1 0 0 1 1.3.4l.4.7 1.5-.8a1 1 0 0 1 1.3.4l.9 1.7 3.2 1c1.7.5 2.8 2 2.8 3.8v.6H2.7V8.1c0-.8.7-1.5 1.5-1.5Z"/><rect x="2.7" y="17.1" width="18.6" height="2.4" rx="1.2" fill="currentColor"/></svg>',
     key: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M8.5 3.5a5.25 5.25 0 0 1 4.95 7l7.2 7.2c.22.22.35.53.35.85v1.7c0 .41-.34.75-.75.75h-2.5a.75.75 0 0 1-.75-.75v-1.25H15.5a.75.75 0 0 1-.75-.75V17h-1.5l-2.73-2.73A5.25 5.25 0 1 1 8.5 3.5Zm-1 3.25a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Z"/></svg>',
     check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="m5.5 12.5 4.2 4.2 8.8-9.4"/></svg>',
+    bag: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M8.2 7V6.3a3.8 3.8 0 0 1 7.6 0V7h2.1c.8 0 1.4.6 1.5 1.4l.9 11.1c.1.9-.6 1.6-1.5 1.6H5.2c-.9 0-1.6-.7-1.5-1.6l.9-11.1C4.7 7.6 5.3 7 6.1 7h2.1Zm1.8 0h4V6.3a2 2 0 1 0-4 0V7Zm-.9 3.3a.9.9 0 1 0 0 1.8.9.9 0 0 0 0-1.8Zm5.8 0a.9.9 0 1 0 0 1.8.9.9 0 0 0 0-1.8Z"/></svg>',
   };
   // Teintes accordées à la maison (ardoise, vert d'eau, brique, lavande grisée) ;
   // toutes ≥ 3,8:1 avec le glyphe blanc.
@@ -50,6 +58,7 @@
     piscine: { icon: 'waves', tint: '#3f8f84' },
     sport: { icon: 'shoe', tint: '#c2622d' },
     app: { icon: 'key', tint: '#6d6488' },
+    repas: { icon: 'bag', tint: '#14804a' },
   };
   const catOf = (t) => CATEGORIES[(t.category || '').toLowerCase()] || { icon: 'check', tint: '#8a8580' };
   const tileHtml = (t) => { const c = catOf(t); return `<span class="tile" style="--tile:${c.tint}">${ICONS[c.icon]}</span>`; };
@@ -168,7 +177,7 @@
     }
     if (!doc) { hero.innerHTML = ''; list.innerHTML = ''; return; }
     const now = today();
-    const items = [...(doc.tasks || [])].sort((a, b) => a.due.localeCompare(b.due)).map((t) => ({ t, s: statusOf(t, now) }));
+    const items = (doc.tasks || []).filter((x) => !isWeekly(x)).sort((a, b) => a.due.localeCompare(b.due)).map((t) => ({ t, s: statusOf(t, now) }));
 
     if (!items.length) {
       hero.innerHTML = '<p class="empty">Aucune tâche pour l\'instant. Demande à Claude d\'en ajouter une.</p>';
@@ -225,8 +234,10 @@
       });
     }
 
-    const late = items.filter((x) => x.s.d <= 0).length;
+    const fbUrgent = foodbagState()?.urgent ? 1 : 0;
+    const late = items.filter((x) => x.s.d <= 0).length + fbUrgent;
     if ('setAppBadge' in navigator) (late ? navigator.setAppBadge(late) : navigator.clearAppBadge()).catch(() => {});
+    renderFoodbag();
   }
 
   function setStatus(text, isError = false) {
@@ -237,10 +248,11 @@
 
   async function load() {
     try {
-      const { data } = await readJson(C.tasksPath);
+      const [{ data }, m] = await Promise.all([readJson(C.tasksPath), readJson(C.mealsPath)]);
       if (!data) throw Object.assign(new Error('tasks.json introuvable'), { status: 404 });
       doc = data;
       store.set('maison.cache', JSON.stringify(doc));
+      mergeMeals(m.data);
       const time = new Intl.DateTimeFormat('fr-BE', { hour: '2-digit', minute: '2-digit' }).format(new Date());
       setStatus(`Mis à jour à ${time}`);
       $('updated').textContent = `Données lues à ${time}.`;
@@ -249,6 +261,8 @@
       if (e.status === 401) { signOut(); $('setup-error').textContent = explain(e); }
     }
     render();
+    renderMeals();
+    renderStats();
   }
 
   // ---------- feuilles : ouverture, fermeture animée, glisser pour fermer ----------
@@ -365,9 +379,9 @@
     const id = task.id;
     const before = { lastDone: task.lastDone, due: task.due };
     // Mise à jour immédiate à l'écran, puis enregistrement.
+    const next = nextDue(task, date);
     task.lastDone = date;
-    task.due = addMonths(date, task.intervalMonths);
-    const next = task.due;
+    task.due = next;
     saving.add(id);
     render({ animate: true });
     try {
@@ -380,7 +394,7 @@
       saving.delete(id);
       store.set('maison.cache', JSON.stringify(doc));
       render();
-      toast(`${task.name} : fait. Prochaine fois le ${shortDate(next)}.`, { action: 'Annuler', onAction: () => undo(id, task.name, before), duration: 6000 });
+      toast(isWeekly(task) ? `${task.name} : fait. Prochaine commande avant le ${shortDate(next)}.` : `${task.name} : fait. Prochaine fois le ${shortDate(next)}.`, { action: 'Annuler', onAction: () => undo(id, task.name, before), duration: 6000 });
     } catch (e) {
       saving.delete(id);
       Object.assign(doc.tasks.find((x) => x.id === id) || {}, before);
@@ -412,6 +426,309 @@
     const b = e.target.closest('[data-open]');
     if (b) openTask(b.dataset.open);
   });
+
+  // ---------- Foodbag ----------
+  function foodbagState() {
+    const t = doc?.tasks?.find((x) => isWeekly(x));
+    if (!t) return null;
+    const now = today();
+    const due = weeklyDue(t.due, now);
+    const d = daysBetween(now, due);
+    const done = d >= 7; // déjà cochée pour l'échéance en cours
+    return { t, due, d, done, urgent: !done && d <= 1 };
+  }
+
+  function renderFoodbag() {
+    const card = $('foodbag-card');
+    const st = foodbagState();
+    $('repas-dot').hidden = !(st && st.urgent);
+    if (!st) { card.hidden = true; return; }
+    card.hidden = false;
+    const { t, due, d, done } = st;
+    const dayFr = (iso) => fmt(iso, { weekday: 'long', day: 'numeric', month: 'short' }).replace(/(^|\s)1 /, '$11er ');
+    let sub; let cls = '';
+    if (done) sub = `Prochaine commande avant le ${dayFr(due)} soir`;
+    else if (d === 0) { sub = 'À commander avant ce soir'; cls = 'late'; }
+    else if (d === 1) { sub = 'À commander avant demain soir'; cls = 'soon'; }
+    else sub = `Avant le ${dayFr(due)} soir`;
+    card.innerHTML = `
+      <span class="tile">${ICONS.bag}</span>
+      <div class="fb-main">
+        <p class="fb-title">${esc(t.name)}</p>
+        <p class="fb-sub ${cls}">${esc(sub)}</p>
+      </div>
+      ${done
+        ? '<span class="fb-done"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>Commandé</span>'
+        : `<button class="btn btn-fb" data-foodbag ${saving.has(t.id) ? 'disabled' : ''}>Commandé</button>`}`;
+  }
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('[data-foodbag]')) return;
+    const st = foodbagState();
+    if (st && !st.done && !saving.has(st.t.id)) markDone(st.t, today());
+  });
+
+  // ---------- Repas ----------
+  const MEALS = [['breakfast', 'Petit-déj'], ['lunch', 'Midi'], ['dinner', 'Soir']];
+  const BY = { me: 'Moi', other: 'Autre', na: 'N.A.' };
+  let meals = { version: 1, days: {} };
+  try { const c = JSON.parse(store.get('maison.meals') || 'null'); if (c && c.days) meals = c; } catch { /* cache illisible */ }
+  let selDate = today();
+  const pendingDays = new Set();
+  let saveTimer = null;
+
+  function mergeMeals(remote) {
+    const days = { ...((remote && remote.days) || {}) };
+    for (const d of pendingDays) { if (meals.days[d]) days[d] = meals.days[d]; else delete days[d]; } // les saisies non envoyées gardent la main
+    meals = { version: 1, ...(remote || {}), days };
+    store.set('maison.meals', JSON.stringify(meals));
+  }
+
+  const mondayOf = (iso) => shiftDays(iso, -((weekdayOf(iso) + 6) % 7));
+
+  function dayLabel(iso) {
+    const now = today();
+    if (iso === now) return "Aujourd'hui";
+    if (iso === shiftDays(now, -1)) return 'Hier';
+    return cap(firstOf(fmt(iso, { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^(\S+) 1 /, '$1 1er ')));
+  }
+
+  function renderWeek() {
+    const now = today();
+    const mon = mondayOf(selDate);
+    const sun = shiftDays(mon, 6);
+    const sameMonth = mon.slice(5, 7) === sun.slice(5, 7);
+    $('week-label').textContent = sameMonth
+      ? `${fmt(mon, { day: 'numeric' })} – ${fmt(sun, { day: 'numeric', month: 'long' })}`
+      : `${fmt(mon, { day: 'numeric', month: 'short' })} – ${fmt(sun, { day: 'numeric', month: 'short' })}`;
+    $('week-next').disabled = shiftDays(mon, 7) > now;
+    const letters = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
+    $('week-days').innerHTML = letters.map((l, i) => {
+      const d = shiftDays(mon, i);
+      const day = meals.days[d] || {};
+      const dots = MEALS.map(([k]) => { const m = day[k]; return `<span class="dot${m ? ` ${m.by}` : ''}${m && m.foodbag ? ' fb' : ''}"></span>`; }).join('');
+      const full = fmt(d, { weekday: 'long', day: 'numeric', month: 'long' });
+      return `<button class="day${d === now ? ' today' : ''}" role="tab" data-day="${d}" aria-selected="${d === selDate}" aria-label="${esc(full)}" ${d > now ? 'disabled' : ''}>
+        <span class="day-letter" aria-hidden="true">${l}</span><span class="day-num">${Number(d.slice(8))}</span><span class="day-dots" aria-hidden="true">${dots}</span></button>`;
+    }).join('');
+  }
+
+  function renderMeals() {
+    if (!$('meals')) return;
+    renderWeek();
+    $('day-title').innerHTML = `${esc(dayLabel(selDate))}<span class="save-state" id="save-state"></span>`;
+    const day = meals.days[selDate] || {};
+    $('meals').innerHTML = MEALS.map(([k, label]) => {
+      const m = day[k];
+      const fb = !!(m && m.foodbag);
+      return `<li class="meal${fb ? ' is-fb' : ''}" data-meal="${k}">
+        <div class="meal-head">
+          <span class="meal-name">${label}</span>
+          <button class="chip" data-fb aria-pressed="${fb}" ${m && m.by === 'na' ? 'disabled' : ''} aria-label="${label} : repas Foodbag">${ICONS.bag}Foodbag</button>
+        </div>
+        <div class="choice" role="group" aria-label="Qui a préparé : ${label}">
+          ${Object.entries(BY).map(([by, txt]) => `<button data-by="${by}" aria-pressed="${!!m && m.by === by}" aria-label="${by === 'other' ? "Quelqu'un d'autre" : by === 'na' ? 'N.A., resto ou invité' : 'Moi'}">${txt}</button>`).join('')}
+        </div>
+      </li>`;
+    }).join('');
+  }
+
+  function setMeal(meal, change) {
+    const day = { ...(meals.days[selDate] || {}) };
+    const cur = day[meal];
+    const next = change(cur);
+    if (next) day[meal] = next; else delete day[meal];
+    if (Object.keys(day).length) meals.days[selDate] = day; else delete meals.days[selDate];
+    store.set('maison.meals', JSON.stringify(meals));
+    pendingDays.add(selDate);
+    renderMeals();
+    renderStats();
+    scheduleSave();
+  }
+
+  $('meals').addEventListener('click', (e) => {
+    const row = e.target.closest('[data-meal]');
+    if (!row) return;
+    const meal = row.dataset.meal;
+    const byBtn = e.target.closest('[data-by]');
+    if (byBtn) {
+      const by = byBtn.dataset.by;
+      // Toucher le choix déjà sélectionné l'efface.
+      setMeal(meal, (cur) => (cur && cur.by === by ? null : { by, ...(by !== 'na' && cur && cur.foodbag ? { foodbag: true } : {}) }));
+      return;
+    }
+    if (e.target.closest('[data-fb]')) {
+      // Foodbag sans choix préalable : on suppose « Moi », le cas le plus courant.
+      setMeal(meal, (cur) => {
+        if (cur && cur.by === 'na') return cur;
+        const by = cur ? cur.by : 'me';
+        return cur && cur.foodbag ? { by } : { by, foodbag: true };
+      });
+    }
+  });
+
+  $('week-days').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-day]');
+    if (!b || b.disabled) return;
+    selDate = b.dataset.day;
+    renderMeals();
+  });
+  $('week-prev').addEventListener('click', () => { selDate = shiftDays(selDate, -7); renderMeals(); });
+  $('week-next').addEventListener('click', () => {
+    const n = shiftDays(selDate, 7);
+    selDate = n > today() ? today() : n;
+    renderMeals();
+  });
+
+  function setSaveState(text) {
+    const el = $('save-state');
+    if (el) el.textContent = text;
+  }
+  function scheduleSave() {
+    clearTimeout(saveTimer);
+    setSaveState('');
+    saveTimer = setTimeout(flushMeals, 1200);
+  }
+  async function flushMeals() {
+    clearTimeout(saveTimer);
+    if (!pendingDays.size || !token) return;
+    const dates = [...pendingDays].sort();
+    pendingDays.clear();
+    const snapshot = dates.map((d) => [d, meals.days[d]]);
+    setSaveState('Enregistrement…');
+    try {
+      await updateJson(C.mealsPath, (data) => {
+        const out = data && data.days ? data : { version: 1, days: {} };
+        for (const [d, v] of snapshot) { if (v && Object.keys(v).length) out.days[d] = v; else delete out.days[d]; }
+        return out;
+      }, `App : repas du ${dates.join(', ')}`);
+      if (!pendingDays.size) setSaveState('Enregistré');
+    } catch (e) {
+      dates.forEach((d) => pendingDays.add(d));
+      setSaveState('');
+      toast(`Repas non enregistrés. ${explain(e)}`, { error: true, action: 'Réessayer', onAction: flushMeals, duration: 8000 });
+    }
+  }
+  window.addEventListener('pagehide', flushMeals);
+
+  // ---------- Statistiques ----------
+  let period = '7';
+  const pct = (n, d) => (d ? new Intl.NumberFormat('fr-BE', { style: 'percent', maximumFractionDigits: 0 }).format(n / d) : '—');
+
+  function computeStats() {
+    const end = today();
+    const logged = Object.keys(meals.days).filter((d) => d <= end).sort();
+    const start = period === 'all' ? (logged[0] || end) : shiftDays(end, -(Number(period) - 1));
+    const zero = () => ({ me: 0, other: 0, na: 0, fbMe: 0, fbOther: 0 });
+    const by = { breakfast: zero(), lunch: zero(), dinner: zero() };
+    for (const d of logged) {
+      if (d < start) continue;
+      for (const [k] of MEALS) {
+        const m = meals.days[d][k];
+        if (!m) continue;
+        by[k][m.by]++;
+        if (m.foodbag && m.by === 'me') by[k].fbMe++;
+        if (m.foodbag && m.by === 'other') by[k].fbOther++;
+      }
+    }
+    const all = zero();
+    for (const v of Object.values(by)) for (const f of Object.keys(all)) all[f] += v[f];
+    const possible = (daysBetween(start, end) + 1) * MEALS.length;
+    return { by, all, possible };
+  }
+
+  function miniRing(frac, color) {
+    const r = 18; const c = 2 * Math.PI * r;
+    const off = c * (1 - (Number.isFinite(frac) ? frac : 0));
+    return `<svg class="mini-ring" viewBox="0 0 44 44" aria-hidden="true"><circle class="track" cx="22" cy="22" r="${r}"/><circle class="bar" cx="22" cy="22" r="${r}" style="stroke:${color}" stroke-dasharray="${c}" stroke-dashoffset="${off}"/></svg>`;
+  }
+
+  function renderStats() {
+    if (!$('metrics')) return;
+    const { by, all, possible } = computeStats();
+    const fbTot = all.fbMe + all.fbOther;
+    const cookTot = all.me + all.other;
+    $('metrics').innerHTML = `
+      <div class="metric">
+        <div class="metric-top">${miniRing(all.fbMe / fbTot, 'var(--fb)')}<span class="metric-pct">${pct(all.fbMe, fbTot)}</span></div>
+        <div><p class="metric-label">Foodbag préparés par moi</p>
+        <p class="metric-sub">${fbTot ? `${all.fbMe} sur ${plural(fbTot, 'repas Foodbag', 'repas Foodbag')}` : 'Aucun repas Foodbag sur la période'}</p></div>
+      </div>
+      <div class="metric">
+        <div class="metric-top">${miniRing(all.me / cookTot, 'var(--c-me)')}<span class="metric-pct">${pct(all.me, cookTot)}</span></div>
+        <div><p class="metric-label">Repas préparés par moi</p>
+        <p class="metric-sub">${cookTot ? `${all.me} sur ${plural(cookTot, 'repas', 'repas')}, hors N.A.` : 'Aucun repas saisi sur la période'}</p></div>
+      </div>`;
+
+    const rows = [...MEALS.map(([k, label]) => [label, by[k]]), ['Tous les repas', all]];
+    const legend = `<div class="legend"><span><i class="swatch" style="background:var(--c-me)"></i>Moi</span><span><i class="swatch" style="background:var(--c-other)"></i>Quelqu'un d'autre</span><span><i class="swatch" style="background:var(--c-na)"></i>N.A.</span></div>`;
+    $('by-meal').innerHTML = (all.me + all.other + all.na === 0)
+      ? '<p class="empty-chart">Saisis tes repas dans l\'onglet Repas pour voir la répartition.</p>'
+      : legend + rows.map(([label, v], i) => {
+        const tot = v.me + v.other + v.na;
+        const seg = (n, c) => (n ? `<i style="flex-grow:${n};background:var(${c})"></i>` : '');
+        return `<button class="bar-row" data-row="${i}" aria-expanded="false" title="Moi ${v.me}, quelqu'un d'autre ${v.other}, N.A. ${v.na}">
+          <span class="bar-row-head"><span>${label}</span><strong>${pct(v.me, v.me + v.other)} moi</strong></span>
+          <span class="stack" role="img" aria-label="${label} : moi ${v.me}, quelqu'un d'autre ${v.other}, N.A. ${v.na}">${tot ? seg(v.me, '--c-me') + seg(v.other, '--c-other') + seg(v.na, '--c-na') : ''}</span>
+          <span class="bar-detail" hidden>Moi ${v.me}, quelqu'un d'autre ${v.other}, N.A. ${v.na}${v.fbMe + v.fbOther ? ` ; Foodbag : ${v.fbMe} par moi, ${v.fbOther} par quelqu'un d'autre` : ''}.</span>
+        </button>`;
+      }).join('');
+
+    $('totals').innerHTML = `
+      <div><dt>Préparés par moi</dt><dd>${all.me}</dd></div>
+      <div><dt>Par quelqu'un d'autre</dt><dd>${all.other}</dd></div>
+      <div><dt>N.A. (resto, invité…)</dt><dd>${all.na}</dd></div>
+      <div><dt>Foodbag préparés par moi</dt><dd>${all.fbMe}</dd></div>
+      <div><dt>Foodbag par quelqu'un d'autre</dt><dd>${all.fbOther}</dd></div>`;
+    const logged = all.me + all.other + all.na;
+    $('coverage').textContent = `${plural(logged, 'repas saisi', 'repas saisis')} sur ${possible} possibles pour la période.`;
+  }
+
+  $('by-meal').addEventListener('click', (e) => {
+    const b = e.target.closest('.bar-row');
+    if (!b) return;
+    const open = b.getAttribute('aria-expanded') === 'true';
+    b.setAttribute('aria-expanded', String(!open));
+    b.querySelector('.bar-detail').hidden = open;
+  });
+  const periodSeg = $('period');
+  periodSeg.addEventListener('change', (e) => {
+    period = e.target.value;
+    const radios = [...periodSeg.querySelectorAll('input')];
+    periodSeg.style.setProperty('--i', String(radios.findIndex((r) => r.checked)));
+    renderStats();
+  });
+
+  // ---------- onglets ----------
+  const TABS = ['maison', 'repas', 'stats'];
+  let currentTab = null;
+  function showTab(name) {
+    if (!TABS.includes(name)) name = 'maison';
+    if (name === currentTab) return;
+    const first = currentTab === null;
+    currentTab = name;
+    for (const t of TABS) {
+      const v = $(`view-${t}`);
+      v.hidden = t !== name;
+      if (t === name && !first && !reducedMotion()) { v.classList.remove('enter'); void v.offsetWidth; v.classList.add('enter'); }
+    }
+    document.querySelectorAll('.tab').forEach((a) => {
+      if (a.dataset.tab === name) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    });
+    const title = $(`view-${name}`).dataset.title;
+    $('large-title').textContent = title;
+    $('navbar-title').textContent = title;
+    document.title = name === 'maison' ? 'Maison' : `${title} – Maison`;
+    window.scrollTo(0, 0);
+    if (name === 'repas') { if (selDate > today()) selDate = today(); renderMeals(); }
+    if (name === 'stats') renderStats();
+    if (name !== 'repas') flushMeals();
+  }
+  window.addEventListener('hashchange', () => showTab(location.hash.slice(1)));
+  document.querySelectorAll('.tab').forEach((a) => a.addEventListener('click', (e) => {
+    e.preventDefault();
+    history.replaceState(null, '', `#${a.dataset.tab}`);
+    showTab(a.dataset.tab);
+  }));
 
   // ---------- notifications ----------
   const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -528,11 +845,14 @@
     store.del('maison.token');
     token = null; doc = null;
     $('app').hidden = true;
+    $('tabbar').hidden = true;
     $('setup').hidden = false;
   }
   function showApp() {
     $('setup').hidden = true;
     $('app').hidden = false;
+    $('tabbar').hidden = false;
+    showTab(location.hash.slice(1) || 'maison');
   }
 
   $('setup-form').addEventListener('submit', async (ev) => {
@@ -598,6 +918,7 @@
       ptr.classList.add('loading');
       ptr.style.setProperty('--pull', '20px');
       ptr.style.setProperty('--pull-o', '1');
+      await flushMeals();
       await load();
       ptr.classList.remove('loading');
       set(0);
@@ -605,7 +926,10 @@
     });
   })();
 
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && token) { load(); refreshNotifUi(); } });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { flushMeals(); return; }
+    if (token) { load(); refreshNotifUi(); }
+  });
 
   // ---------- démarrage ----------
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
@@ -615,7 +939,7 @@
   } else {
     showApp();
     const cached = store.get('maison.cache');
-    if (cached) { try { doc = JSON.parse(cached); render(); } catch { /* cache illisible */ } }
+    if (cached) { try { doc = JSON.parse(cached); render(); renderMeals(); renderStats(); } catch { /* cache illisible */ } }
     load();
     fetchVapid();
     refreshNotifUi();
