@@ -11,5 +11,19 @@ render(<App />, document.getElementById('root')!);
 
 // Service worker (hors ligne + notifications), seulement sur la version publiée.
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {});
+  // Une nouvelle version prend la main : on recharge une fois pour l'afficher tout de suite.
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || reloaded) return;
+    reloaded = true;
+    location.reload();
+  });
+  navigator.serviceWorker
+    .register(`${import.meta.env.BASE_URL}sw.js`, { updateViaCache: 'none' })
+    .then((reg) => {
+      // L'app installée reste souvent en mémoire : on cherche une mise à jour à chaque retour au premier plan.
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) void reg.update().catch(() => {}); });
+    })
+    .catch(() => {});
 }

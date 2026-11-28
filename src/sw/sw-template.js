@@ -4,8 +4,13 @@ const VERSION = '__VERSION__';
 const CACHE = `maison-${VERSION}`;
 const ASSETS = __ASSETS__;
 
+// `cache: 'reload'` : on prend les fichiers sur le serveur, jamais une copie périmée du cache HTTP.
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  event.waitUntil(
+    caches.open(CACHE)
+      .then((c) => c.addAll(ASSETS.map((url) => new Request(url, { cache: 'reload' }))))
+      .then(() => self.skipWaiting()),
+  );
 });
 
 self.addEventListener('activate', (event) => {
@@ -26,8 +31,13 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(caches.match(req).then((hit) => hit || fetch(req)));
     return;
   }
+  // La page et les fichiers non versionnés sont revalidés auprès du serveur (`no-cache`) : GitHub Pages
+  // autorise 10 min de cache HTTP, ce qui laissait l'app installée sur une ancienne version.
+  const fresh = req.mode === 'navigate'
+    ? fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' })
+    : fetch(req, { cache: 'no-cache' });
   event.respondWith(
-    fetch(req)
+    fresh
       .then((res) => {
         if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
         return res;
