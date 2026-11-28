@@ -20,17 +20,17 @@
   },
   "dependencies": {
     "@preact/signals": "^2.11.4",
-    "preact": "^10.29.8",
+    "preact": "^11.2.0",
     "web-push": "^4.0.0"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",
     "@preact/preset-vite": "^2.10.6",
     "@testing-library/preact": "^3.2.6",
-    "@types/node": "^24.0.0",
+    "@types/node": "^26.6.10",
     "@types/web-push": "^3.6.4",
     "happy-dom": "^21.0.4",
-    "typescript": "^5.9.3",
+    "typescript": "^7.0.2",
     "vite": "^8.4.0",
     "vitest": "^5.1.2"
   }
