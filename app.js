@@ -35,20 +35,23 @@
   const every = (m) => (m % 12 === 0 ? (m === 12 ? 'Tous les ans' : `Tous les ${m / 12} ans`) : `Tous les ${m} mois`);
 
   // ---------- catégories : icône et teinte ----------
+  // Glyphes pleins, même graisse optique, dessinés sur une grille de 24 avec 2 px de marge.
   const ICONS = {
-    drop: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2.8c-.3 0-.6.1-.8.4C8.5 6.6 5.5 10.6 5.5 14a6.5 6.5 0 0 0 13 0c0-3.4-3-7.4-5.7-10.8-.2-.3-.5-.4-.8-.4Z"/></svg>',
-    waves: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M3 8.5c1.5 0 1.5-1.4 3-1.4s1.5 1.4 3 1.4 1.5-1.4 3-1.4 1.5 1.4 3 1.4 1.5-1.4 3-1.4 1.5 1.4 3 1.4M3 13c1.5 0 1.5-1.4 3-1.4S7.5 13 9 13s1.5-1.4 3-1.4 1.5 1.4 3 1.4 1.5-1.4 3-1.4S19.5 13 21 13M3 17.5c1.5 0 1.5-1.4 3-1.4s1.5 1.4 3 1.4 1.5-1.4 3-1.4 1.5 1.4 3 1.4 1.5-1.4 3-1.4 1.5 1.4 3 1.4"/></svg>',
-    shoe: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3.6 7.2c.4-.2.9-.1 1.2.2l1.9 1.8 2.2-1.4c.7-.4 1.6-.2 2 .5l2.1 3.2 4.6 1c1.5.3 2.4 1.6 2.4 3V17H2.5v-8c0-.8.4-1.5 1.1-1.8ZM2.5 18.2h19v.6c0 .6-.5 1.2-1.2 1.2H3.7c-.7 0-1.2-.6-1.2-1.2v-.6Z"/></svg>',
-    key: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="8.5" cy="8.5" r="4.6"/><path d="M11.8 11.8 20.2 20.2M16.3 16.3l2.1-2.1M18.6 18.6l1.6-1.6"/></g></svg>',
-    check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="m5.5 12.5 4.2 4.2 8.8-9.4"/></svg>',
+    drop: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2.6c.35 0 .68.16.9.44 2.9 3.62 5.85 7.7 5.85 11.21a6.75 6.75 0 0 1-13.5 0c0-3.5 2.95-7.59 5.85-11.21.22-.28.55-.44.9-.44Z"/><path fill="none" stroke="rgba(255,255,255,.55)" stroke-width="1.6" stroke-linecap="round" d="M9.2 14.6a3 3 0 0 0 2.4 2.7"/></svg>',
+    waves: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M3 8c1.5 0 1.5-1.5 3-1.5S7.5 8 9 8s1.5-1.5 3-1.5S13.5 8 15 8s1.5-1.5 3-1.5S19.5 8 21 8M3 12.5c1.5 0 1.5-1.5 3-1.5s1.5 1.5 3 1.5 1.5-1.5 3-1.5 1.5 1.5 3 1.5 1.5-1.5 3-1.5 1.5 1.5 3 1.5M3 17c1.5 0 1.5-1.5 3-1.5S7.5 17 9 17s1.5-1.5 3-1.5 1.5 1.5 3 1.5 1.5-1.5 3-1.5S19.5 17 21 17"/></svg>',
+    shoe: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4.2 6.6h2.2c.5 0 .9.3 1.1.8l.6 1.6 1.7-.9a1 1 0 0 1 1.3.4l.4.7 1.5-.8a1 1 0 0 1 1.3.4l.9 1.7 3.2 1c1.7.5 2.8 2 2.8 3.8v.6H2.7V8.1c0-.8.7-1.5 1.5-1.5Z"/><rect x="2.7" y="17.1" width="18.6" height="2.4" rx="1.2" fill="currentColor"/></svg>',
+    key: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M8.5 3.5a5.25 5.25 0 0 1 4.95 7l7.2 7.2c.22.22.35.53.35.85v1.7c0 .41-.34.75-.75.75h-2.5a.75.75 0 0 1-.75-.75v-1.25H15.5a.75.75 0 0 1-.75-.75V17h-1.5l-2.73-2.73A5.25 5.25 0 1 1 8.5 3.5Zm-1 3.25a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Z"/></svg>',
+    check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="m5.5 12.5 4.2 4.2 8.8-9.4"/></svg>',
   };
+  // Teintes accordées à la maison (ardoise, vert d'eau, brique, lavande grisée) ;
+  // toutes ≥ 3,8:1 avec le glyphe blanc.
   const CATEGORIES = {
-    'eau de pluie': { icon: 'drop', tint: '#1f7ae0' },
-    piscine: { icon: 'waves', tint: '#14998f' },
-    sport: { icon: 'shoe', tint: '#f0651f' },
-    app: { icon: 'key', tint: '#8a63d2' },
+    'eau de pluie': { icon: 'drop', tint: '#3b78b8' },
+    piscine: { icon: 'waves', tint: '#3f8f84' },
+    sport: { icon: 'shoe', tint: '#c2622d' },
+    app: { icon: 'key', tint: '#6d6488' },
   };
-  const catOf = (t) => CATEGORIES[(t.category || '').toLowerCase()] || { icon: 'check', tint: '#8e8e93' };
+  const catOf = (t) => CATEGORIES[(t.category || '').toLowerCase()] || { icon: 'check', tint: '#8a8580' };
   const tileHtml = (t) => { const c = catOf(t); return `<span class="tile" style="--tile:${c.tint}">${ICONS[c.icon]}</span>`; };
 
   // ---------- GitHub ----------
@@ -98,11 +101,15 @@
 
   // ---------- toast ----------
   let toastTimer = null;
+  const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   function toast(text, { action, onAction, error = false, duration = 5000 } = {}) {
     const el = $('toast');
     const btn = $('toast-action');
     $('toast-text').textContent = text;
+    el.classList.remove('leaving');
     el.classList.toggle('error', error);
+    const check = el.querySelector('.toast-check');
+    check.style.animation = 'none'; void check.getBoundingClientRect(); check.style.animation = '';
     btn.hidden = !action;
     btn.textContent = action || '';
     btn.onclick = action ? () => { hideToast(); onAction(); } : null;
@@ -111,7 +118,14 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(hideToast, duration);
   }
-  function hideToast() { $('toast').hidden = true; }
+  function hideToast() {
+    const el = $('toast');
+    if (el.hidden) return;
+    clearTimeout(toastTimer);
+    if (reducedMotion()) { el.hidden = true; return; }
+    el.classList.add('leaving');
+    setTimeout(() => { if (el.classList.contains('leaving')) { el.hidden = true; el.classList.remove('leaving'); } }, 230);
+  }
 
   // ---------- rendu ----------
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -143,9 +157,15 @@
       </div>`;
   }
 
-  function render() {
+  let heroKey = null;
+  function render({ animate = false } = {}) {
     const hero = $('hero');
     const list = $('list');
+    // FLIP : positions des lignes avant le nouveau rendu
+    const before = {};
+    if (animate && !reducedMotion()) {
+      document.querySelectorAll('[data-key]').forEach((el) => { before[el.dataset.key] = el.getBoundingClientRect().top; });
+    }
     if (!doc) { hero.innerHTML = ''; list.innerHTML = ''; return; }
     const now = today();
     const items = [...(doc.tasks || [])].sort((a, b) => a.due.localeCompare(b.due)).map((t) => ({ t, s: statusOf(t, now) }));
@@ -168,15 +188,23 @@
           <p class="hero-when ${s.cls}">${s.cls ? esc(s.text) : `Avant le ${esc(longDate(t.due))}`}</p>
         </div>
       </div>
-      <button class="btn btn-primary btn-block" data-open="${esc(t.id)}">Marquer comme fait</button>`;
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      const bar = hero.querySelector('.bar');
-      if (bar) bar.style.strokeDashoffset = bar.dataset.offset;
-    }));
+      <button class="btn btn-primary btn-block" data-open="${esc(t.id)}"${saving.has(t.id) ? ' disabled' : ''}>Marquer comme fait</button>`;
+    hero.dataset.key = t.id;
+    const bar = hero.querySelector('.bar');
+    const key = `${t.id}|${t.due}`;
+    if (key === heroKey || reducedMotion()) {
+      bar.style.transition = 'none';
+      bar.style.strokeDashoffset = bar.dataset.offset;
+    } else {
+      // L'anneau se remplit seulement quand la tâche affichée change.
+      requestAnimationFrame(() => requestAnimationFrame(() => { bar.style.strokeDashoffset = bar.dataset.offset; }));
+      if (heroKey && animate) { hero.classList.remove('swap'); void hero.offsetWidth; hero.classList.add('swap'); }
+    }
+    heroKey = key;
 
     $('upcoming-header').hidden = rest.length === 0;
     list.innerHTML = rest.map(({ t: x, s: st }) => `
-      <li class="row">
+      <li class="row" data-key="${esc(x.id)}">
         <button class="row-link" data-open="${esc(x.id)}">
           ${tileHtml(x)}
           <span class="row-main">
@@ -187,6 +215,15 @@
           <svg class="chevron" width="8" height="14" viewBox="0 0 8 14" aria-hidden="true"><path d="m1 1 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
       </li>`).join('');
+
+    if (animate && !reducedMotion()) {
+      list.querySelectorAll('[data-key]').forEach((el) => {
+        const prev = before[el.dataset.key];
+        if (prev === undefined) { el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: 'ease-out' }); return; }
+        const dy = prev - el.getBoundingClientRect().top;
+        if (Math.abs(dy) > 1) el.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.2,.9,.25,1)' });
+      });
+    }
 
     const late = items.filter((x) => x.s.d <= 0).length;
     if ('setAppBadge' in navigator) (late ? navigator.setAppBadge(late) : navigator.clearAppBadge()).catch(() => {});
@@ -214,13 +251,81 @@
     render();
   }
 
+  // ---------- feuilles : ouverture, fermeture animée, glisser pour fermer ----------
+  function openSheet(dlg) {
+    dlg.classList.remove('closing', 'snap');
+    dlg.style.transform = '';
+    dlg.returnValue = '';
+    document.documentElement.classList.add('locked');
+    dlg.showModal();
+  }
+  function closeSheet(dlg, value = 'cancel') {
+    if (!dlg.open || dlg.classList.contains('closing')) return;
+    const done = () => { dlg.classList.remove('closing'); dlg.style.transform = ''; dlg.style.removeProperty('--drag'); dlg.close(value); };
+    if (reducedMotion()) { done(); return; }
+    dlg.classList.add('closing');
+    dlg.addEventListener('animationend', done, { once: true });
+    setTimeout(() => { if (dlg.open && dlg.classList.contains('closing')) done(); }, 400); // filet de sécurité
+  }
+  document.querySelectorAll('dialog.sheet').forEach((dlg) => {
+    dlg.addEventListener('close', () => {
+      if (!document.querySelector('dialog.sheet[open]')) document.documentElement.classList.remove('locked');
+    });
+    // Échap : même animation qu'un toucher sur Fermer
+    dlg.addEventListener('cancel', (e) => { e.preventDefault(); closeSheet(dlg); });
+    // Toucher le fond
+    dlg.addEventListener('click', (e) => { if (e.target === dlg) closeSheet(dlg); });
+    // Boutons du formulaire : on anime avant de fermer
+    dlg.querySelector('form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      closeSheet(dlg, (e.submitter && e.submitter.value) || 'cancel');
+    });
+    // Glisser vers le bas depuis la poignée ou l'en-tête
+    let startY = null; let lastY = 0; let lastT = 0; let v = 0;
+    const handles = dlg.querySelectorAll('.grabber, .sheet-head, .sheet-title');
+    handles.forEach((h) => {
+      h.addEventListener('pointerdown', (e) => {
+        startY = e.clientY; lastY = e.clientY; lastT = e.timeStamp; v = 0;
+        dlg.classList.add('dragging'); dlg.classList.remove('snap');
+        h.setPointerCapture(e.pointerId);
+      });
+      h.addEventListener('pointermove', (e) => {
+        if (startY === null) return;
+        const dy = Math.max(0, e.clientY - startY);
+        v = (e.clientY - lastY) / Math.max(1, e.timeStamp - lastT); lastY = e.clientY; lastT = e.timeStamp;
+        dlg.style.transform = `translateY(${dy}px)`;
+      });
+      const end = (e) => {
+        if (startY === null) return;
+        const dy = Math.max(0, e.clientY - startY);
+        startY = null;
+        dlg.classList.remove('dragging');
+        if (dy > 110 || (dy > 30 && v > 0.6)) {
+          dlg.style.setProperty('--drag', `${dy}px`);
+          closeSheet(dlg);
+        } else {
+          dlg.classList.add('snap');
+          dlg.style.transform = '';
+        }
+      };
+      h.addEventListener('pointerup', end);
+      h.addEventListener('pointercancel', end);
+    });
+  });
+
   // ---------- feuille « marquer comme fait » ----------
   const sheet = $('task-sheet');
   const otherDate = $('other-date');
+  const saving = new Set();
+  const segmented = sheet.querySelector('.segmented');
+  const setSeg = () => {
+    const radios = [...sheet.querySelectorAll('input[name=when]')];
+    segmented.style.setProperty('--i', String(radios.findIndex((r) => r.checked)));
+  };
 
   function openTask(id) {
     const t = doc.tasks.find((x) => x.id === id);
-    if (!t) return;
+    if (!t || saving.has(id)) return;
     current = t;
     const c = catOf(t);
     const tile = $('sheet-tile');
@@ -233,20 +338,20 @@
       <div><dt>Dernière fois</dt><dd>${t.lastDone ? esc(longDate(t.lastDone)) : 'Jamais'}</dd></div>
       <div><dt>Fréquence</dt><dd>${esc(every(t.intervalMonths))}</dd></div>`;
     sheet.querySelector('input[value=today]').checked = true;
+    setSeg();
     otherDate.hidden = true;
     otherDate.max = today();
     otherDate.value = today();
     $('sheet-done').disabled = false;
-    sheet.returnValue = '';
-    sheet.showModal();
+    openSheet(sheet);
   }
 
   sheet.addEventListener('change', (e) => {
-    if (e.target.name === 'when') otherDate.hidden = e.target.value !== 'other';
+    if (e.target.name !== 'when') return;
+    setSeg();
+    otherDate.hidden = e.target.value !== 'other';
+    if (!otherDate.hidden) otherDate.focus({ preventScroll: true });
   });
-  // Toucher le fond ferme la feuille.
-  sheet.addEventListener('click', (e) => { if (e.target === sheet) sheet.close('cancel'); });
-  $('settings-sheet').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
 
   sheet.addEventListener('close', () => {
     if (sheet.returnValue !== 'done' || !current) return;
@@ -263,7 +368,8 @@
     task.lastDone = date;
     task.due = addMonths(date, task.intervalMonths);
     const next = task.due;
-    render();
+    saving.add(id);
+    render({ animate: true });
     try {
       doc = await updateJson(C.tasksPath, (data) => {
         const t = data.tasks.find((x) => x.id === id);
@@ -271,27 +377,33 @@
         t.lastDone = date; t.due = next;
         return data;
       }, `App : ${id} fait le ${date}`);
+      saving.delete(id);
       store.set('maison.cache', JSON.stringify(doc));
       render();
       toast(`${task.name} : fait. Prochaine fois le ${shortDate(next)}.`, { action: 'Annuler', onAction: () => undo(id, task.name, before), duration: 6000 });
     } catch (e) {
+      saving.delete(id);
       Object.assign(doc.tasks.find((x) => x.id === id) || {}, before);
-      render();
+      render({ animate: true });
       toast(`Pas enregistré. ${explain(e)}`, { error: true, duration: 7000 });
     }
   }
 
   async function undo(id, name, before) {
+    saving.add(id);
     try {
       doc = await updateJson(C.tasksPath, (data) => {
         const t = data.tasks.find((x) => x.id === id);
         if (t) Object.assign(t, before);
         return data;
       }, `App : annulation pour ${id}`);
+      saving.delete(id);
       store.set('maison.cache', JSON.stringify(doc));
-      render();
+      render({ animate: true });
       toast(`${name} : annulé.`);
     } catch (e) {
+      saving.delete(id);
+      render();
       toast(`Annulation impossible. ${explain(e)}`, { error: true });
     }
   }
@@ -357,8 +469,10 @@
     } else if (st === 'off') {
       prompt.innerHTML = '<p><strong>Active les rappels</strong>Un rappel 14 jours avant chaque échéance.</p><button class="btn btn-tinted" data-enable>Activer</button>';
       prompt.hidden = false;
-    } else {
-      prompt.hidden = true;
+    } else if (!prompt.hidden) {
+      if (reducedMotion()) { prompt.hidden = true; return; }
+      prompt.classList.add('leaving');
+      setTimeout(() => { prompt.hidden = true; prompt.classList.remove('leaving'); }, 210);
     }
   }
 
@@ -405,9 +519,9 @@
   });
 
   // ---------- réglages ----------
-  $('open-settings').addEventListener('click', () => { refreshNotifUi(); $('settings-sheet').showModal(); });
-  $('refresh').addEventListener('click', async () => { $('settings-sheet').close(); await load(); toast('Données actualisées.'); });
-  $('change-token').addEventListener('click', () => { $('settings-sheet').close(); signOut(); });
+  document.querySelectorAll('[data-settings]').forEach((b) => b.addEventListener('click', () => { refreshNotifUi(); openSheet($('settings-sheet')); }));
+  $('refresh').addEventListener('click', async () => { closeSheet($('settings-sheet')); await load(); toast('Données actualisées.'); });
+  $('change-token').addEventListener('click', () => { closeSheet($('settings-sheet')); signOut(); });
 
   // ---------- connexion ----------
   function signOut() {
@@ -447,9 +561,49 @@
   // ---------- barre compacte au défilement ----------
   if ('IntersectionObserver' in window) {
     new IntersectionObserver(([entry]) => {
-      $('navbar').classList.toggle('show', !entry.isIntersecting);
+      const show = !entry.isIntersecting;
+      $('navbar').classList.toggle('show', show);
+      $('navbar').querySelector('button').tabIndex = show ? 0 : -1;
     }, { rootMargin: '-44px 0px 0px 0px' }).observe($('title-row'));
   }
+
+  // iOS n'applique :active qu'avec un écouteur tactile.
+  document.addEventListener('touchstart', () => {}, { passive: true });
+
+  // ---------- tirer pour actualiser ----------
+  (() => {
+    const ptr = $('ptr');
+    const TRIGGER = 72;
+    let y0 = null; let pull = 0; let busy = false;
+    const set = (p) => {
+      ptr.style.setProperty('--pull', `${Math.min(p, 110) * 0.6 - 40}px`);
+      ptr.style.setProperty('--pull-o', String(Math.min(1, p / TRIGGER)));
+      ptr.style.setProperty('--pull-r', `${p * 3}deg`);
+    };
+    window.addEventListener('touchstart', (e) => {
+      if (busy || window.scrollY > 0 || $('app').hidden || document.querySelector('dialog[open]')) return;
+      y0 = e.touches[0].clientY; pull = 0; ptr.classList.remove('back');
+    }, { passive: true });
+    window.addEventListener('touchmove', (e) => {
+      if (y0 === null) return;
+      pull = Math.max(0, (e.touches[0].clientY - y0) * 0.55);
+      set(pull);
+    }, { passive: true });
+    window.addEventListener('touchend', async () => {
+      if (y0 === null) return;
+      y0 = null;
+      ptr.classList.add('back');
+      if (pull < TRIGGER) { set(0); return; }
+      busy = true;
+      ptr.classList.add('loading');
+      ptr.style.setProperty('--pull', '20px');
+      ptr.style.setProperty('--pull-o', '1');
+      await load();
+      ptr.classList.remove('loading');
+      set(0);
+      busy = false;
+    });
+  })();
 
   document.addEventListener('visibilitychange', () => { if (!document.hidden && token) { load(); refreshNotifUi(); } });
 
