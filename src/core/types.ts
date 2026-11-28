@@ -127,6 +127,17 @@ export interface PoolModel {
   solarGain: number;
 }
 
+/** Opération réalisée sur la piscine, avec le temps passé. */
+export interface PoolLogEntry {
+  id: string;
+  date: ISODate;
+  /** Libellé stable servant au regroupement (ex. « Aspirateur »). */
+  label: string;
+  minutes: number;
+  /** Tâche d'origine (programme ou remplacement), absente pour une opération libre. */
+  taskId?: string;
+}
+
 export interface PoolDoc {
   version: number;
   /** Coordonnées arrondies (≈ 1 km) envoyées au service météo. */
@@ -137,6 +148,8 @@ export interface PoolDoc {
   readings: PoolReading[];
   /** Dernière réalisation de chaque tâche piscine. */
   done: Record<string, ISODate>;
+  /** Journal du temps passé. */
+  log: PoolLogEntry[];
 }
 
 export interface WeatherDay {

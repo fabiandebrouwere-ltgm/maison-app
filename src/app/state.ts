@@ -44,6 +44,10 @@ export const openTaskId = signal<string | null>(null);
 /** Feuilles de l'onglet Piscine. */
 export const openPoolTaskId = signal<string | null>(null);
 export const readingOpen = signal(false);
+export const operationOpen = signal(false);
+/** Statistiques : section affichée et période du temps piscine. */
+export const statsSection = signal<'repas' | 'piscine'>('repas');
+export const poolPeriod = signal<'week' | 'month' | 'year'>('week');
 export const equipmentOpen = signal(false);
 export const settingsOpen = signal(false);
 

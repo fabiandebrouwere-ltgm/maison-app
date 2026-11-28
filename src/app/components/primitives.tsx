@@ -207,3 +207,33 @@ export function Sheet({ id, open, onClosed, labelledBy, children }: {
     </dialog>
   );
 }
+
+// ---------- durée (minutes) ----------
+/** Choix rapide de durée + saisie libre. `value` null = pas de durée. */
+export function DurationPicker({ value, onChange, quick, label = 'Temps passé', optional = true }: {
+  value: number | null; onChange: (v: number | null) => void; quick: readonly number[]; label?: string; optional?: boolean;
+}) {
+  const custom = value !== null && !quick.includes(value);
+  return (
+    <fieldset class="duration">
+      <legend class="when-label">{label}{optional ? ' (facultatif)' : ''}</legend>
+      <div class="duration-chips" role="group" aria-label={label}>
+        {quick.map((m) => (
+          <button type="button" key={m} class="dchip" aria-pressed={value === m} onClick={() => onChange(value === m ? null : m)}>
+            {m < 60 ? `${m} min` : m % 60 ? `${Math.floor(m / 60)} h ${m % 60}` : `${m / 60} h`}
+          </button>
+        ))}
+      </div>
+      <label class="duration-custom">
+        <span>Autre</span>
+        <input type="text" inputMode="numeric" class="duration-input" placeholder="min" aria-label={`${label} en minutes`}
+          value={custom ? String(value) : ''}
+          onInput={(e) => {
+            const n = Number.parseInt(e.currentTarget.value, 10);
+            onChange(Number.isFinite(n) && n > 0 ? Math.min(n, 1440) : null);
+          }} />
+        <span>min</span>
+      </label>
+    </fieldset>
+  );
+}

@@ -5,10 +5,11 @@ import { daysBetween, formatFr, longDate, shiftDays } from '../../core/dates.ts'
 import { evaluatePool, LEVEL_LABEL, PUMP_LABEL, UV_LABEL, type Level, type PoolStatus, type PoolTask, type WaterPoint } from '../../core/pool.ts';
 import { frequencyLabel, isMonthly, isPoolTask, leadDaysOf, statusOf } from '../../core/tasks.ts';
 import type { MonthlyTask, PumpMode, UvMode } from '../../core/types.ts';
-import { completePoolTask, recordReading, refreshWeather, setEquipment } from '../actions.ts';
-import { equipmentOpen, openPoolTaskId, openTaskId, pool, readingOpen, saving, tasks, today, weather } from '../state.ts';
+import { addPoolOperation, completePoolTask, recordReading, refreshWeather, setEquipment } from '../actions.ts';
+import { formatMinutes, POOL_OPERATION_LABELS, QUICK_DURATIONS, timeStats } from '../../core/poolTime.ts';
+import { equipmentOpen, openPoolTaskId, openTaskId, operationOpen, pool, poolPeriod, readingOpen, saving, statsSection, tab, tasks, today, weather } from '../state.ts';
 import { Disclosure, Frost, Sun, Wind } from './Icons.tsx';
-import { Segmented, Sheet } from './primitives.tsx';
+import { DurationPicker, Segmented, Sheet } from './primitives.tsx';
 
 const nf1 = new Intl.NumberFormat('fr-BE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const nf0 = new Intl.NumberFormat('fr-BE', { maximumFractionDigits: 0 });
@@ -102,6 +103,24 @@ function WaterCard({ status }: { status: PoolStatus }) {
         <span><i class="key reading" />Relevé</span>
       </div>
     </section>
+  );
+}
+
+/** Temps passé cette semaine (lien vers les statistiques) + saisie d'une opération libre. */
+function TimeSummary() {
+  const week = timeStats(pool.value?.log ?? [], 'week', today.value);
+  const goStats = () => { statsSection.value = 'piscine'; poolPeriod.value = 'week'; history.replaceState(null, '', '#stats'); tab.value = 'stats'; };
+  return (
+    <ul class="group time-summary" id="time-summary">
+      <li class="row">
+        <button class="row-link" id="time-week" onClick={goStats}>
+          <span class="row-main"><span class="row-title">Temps passé cette semaine</span></span>
+          <span class="row-value" id="time-week-value">{week.current ? formatMinutes(week.current) : '—'}</span>
+          <Disclosure />
+        </button>
+      </li>
+      <li class="row"><button type="button" class="row-btn" id="add-operation" onClick={() => { operationOpen.value = true; }}>Noter une opération</button></li>
+    </ul>
   );
 }
 
@@ -219,6 +238,7 @@ export function PiscineView() {
   return (
     <section class="view" id="view-piscine">
       <WaterCard status={status} />
+      <TimeSummary />
       {groups.map(([l, list]) => <TaskGroup key={l} level={l} tasks={list} />)}
       <Alerts status={status} />
       <Equipment />
@@ -260,13 +280,15 @@ export function PoolTaskSheet() {
   const task = status?.tasks.find((t) => t.id === id) ?? null;
   const [shown, setShown] = useState<PoolTask | null>(task);
   const [when, setWhen] = useState<'today' | 'yesterday'>('today');
-  if (task && shown?.id !== task.id) { setShown(task); setWhen('today'); }
+  const [minutes, setMinutes] = useState<number | null>(null);
+  if (task && shown?.id !== task.id) { setShown(task); setWhen('today'); setMinutes(null); }
 
   return (
     <Sheet id="pool-sheet" open={!!id} labelledBy="pool-sheet-title" onClosed={(v) => {
       const t = shown;
       openPoolTaskId.value = null;
-      if (v === 'done' && t) void completePoolTask(t, when === 'today' ? today.value : shiftDays(today.value, -1));
+      if (v === 'done' && t) void completePoolTask(t, when === 'today' ? today.value : shiftDays(today.value, -1), minutes ?? undefined);
+      setShown(null);
     }}>
       {(close, drag) => shown && (
         <form class="sheet-form" onSubmit={(e) => { e.preventDefault(); close(((e as SubmitEvent).submitter as HTMLButtonElement | null)?.value || 'cancel'); }}>
@@ -286,6 +308,7 @@ export function PoolTaskSheet() {
             <legend class="when-label">Fait quand ?</legend>
             <Segmented name="pool-when" label="Date" value={when} options={[{ value: 'today', label: "Aujourd'hui" }, { value: 'yesterday', label: 'Hier' }]} onChange={setWhen} />
           </fieldset>
+          <DurationPicker value={minutes} onChange={setMinutes} quick={QUICK_DURATIONS} />
           <button type="submit" value="done" class="btn btn-primary btn-block" id="pool-done">Marquer comme fait</button>
           <button type="submit" value="cancel" class="btn btn-plain btn-block" formNoValidate>Fermer</button>
         </form>
@@ -343,6 +366,38 @@ export function EquipmentSheet() {
           <span class="when-label">Lampe UV</span>
           <Segmented name="uv" label="Lampe UV" value={uv} onChange={setUv} options={[{ value: 'off', label: 'Coupée' }, { value: 'on', label: 'Allumée' }]} />
           <button type="submit" value="done" class="btn btn-primary btn-block" id="equipment-save">Enregistrer</button>
+          <button type="submit" value="cancel" class="btn btn-plain btn-block" formNoValidate>Annuler</button>
+        </form>
+      )}
+    </Sheet>
+  );
+}
+
+/** Opération hors programme (taille des plantes, vidange…), avec le temps passé. */
+export function OperationSheet() {
+  const [label, setLabel] = useState('');
+  const [when, setWhen] = useState<'today' | 'yesterday'>('today');
+  const [minutes, setMinutes] = useState<number | null>(null);
+  const known = [...new Set([...Object.values(POOL_OPERATION_LABELS).filter((l) => l !== 'Relevé de température' && l !== 'Mobilier de jardin'), 'Taille des plantes', ...(pool.value?.log ?? []).map((e) => e.label)])].slice(0, 12);
+  const valid = label.trim().length > 0 && minutes !== null;
+  return (
+    <Sheet id="operation-sheet" open={operationOpen.value} labelledBy="operation-title" onClosed={(v) => {
+      operationOpen.value = false;
+      if (v === 'done' && valid) void addPoolOperation(label, when === 'today' ? today.value : shiftDays(today.value, -1), minutes!);
+      setLabel(''); setWhen('today'); setMinutes(null);
+    }}>
+      {(close, drag) => (
+        <form class="sheet-form" onSubmit={(e) => { e.preventDefault(); close(((e as SubmitEvent).submitter as HTMLButtonElement | null)?.value || 'cancel'); }}>
+          <h2 id="operation-title" class="sheet-title center" {...drag}>Noter une opération</h2>
+          <label class="field-label" for="operation-label">Opération</label>
+          <input id="operation-label" class="text-input" type="text" maxLength={80} autoComplete="off" placeholder="ex. Taille des plantes"
+            value={label} onInput={(e) => setLabel(e.currentTarget.value)} />
+          <div class="duration-chips suggestions" role="group" aria-label="Suggestions">
+            {known.map((k) => <button type="button" key={k} class="dchip" aria-pressed={label === k} onClick={() => setLabel(k)}>{k}</button>)}
+          </div>
+          <Segmented name="operation-when" label="Date" value={when} options={[{ value: 'today', label: "Aujourd'hui" }, { value: 'yesterday', label: 'Hier' }]} onChange={setWhen} />
+          <DurationPicker value={minutes} onChange={setMinutes} quick={QUICK_DURATIONS} optional={false} />
+          <button type="submit" value="done" class="btn btn-primary btn-block" id="operation-save" disabled={!valid}>Enregistrer</button>
           <button type="submit" value="cancel" class="btn btn-plain btn-block" formNoValidate>Annuler</button>
         </form>
       )}

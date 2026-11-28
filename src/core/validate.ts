@@ -2,7 +2,7 @@
 // au lieu d'un plantage ou d'un affichage incohérent.
 import { isISODate } from './dates.ts';
 import { DEFAULT_MODEL, DEFAULT_SETTINGS } from './pool.ts';
-import type { DayMeals, Meal, MealsDoc, PoolDoc, PoolReading, PushSubscriptionRecord, Task, TasksDoc, WeatherDay, WeatherDoc } from './types.ts';
+import type { DayMeals, Meal, MealsDoc, PoolDoc, PoolLogEntry, PoolReading, PushSubscriptionRecord, Task, TasksDoc, WeatherDay, WeatherDoc } from './types.ts';
 
 export class DataError extends Error {
   override name = 'DataError';
@@ -139,7 +139,14 @@ export function parsePoolDoc(v: unknown): PoolDoc | null {
       done[k] = d;
     }
   }
-  return { version: 1, location: { lat: loc.lat as number, lon: loc.lon as number }, settings, model, equipment: { pump, uv }, readings, done };
+  const log: PoolLogEntry[] = (Array.isArray(v.log) ? v.log : []).map((e, i) => {
+    if (!isObj(e) || !str(e.id, 40) || !/^[A-Za-z0-9-]+$/.test(e.id) || !isISODate(e.date) || !str(e.label, 80) || !int(e.minutes, 1, 1440)) {
+      fail(where, `opération n° ${i + 1} du journal invalide (id, date, label, minutes entre 1 et 1440)`);
+    }
+    if (e.taskId !== undefined && !(str(e.taskId, 60) && /^[a-z0-9-]+$/.test(e.taskId))) fail(where, `opération n° ${i + 1} : taskId invalide`);
+    return { id: e.id, date: e.date, label: e.label, minutes: e.minutes, ...(e.taskId !== undefined ? { taskId: e.taskId as string } : {}) };
+  });
+  return { version: 1, location: { lat: loc.lat as number, lon: loc.lon as number }, settings, model, equipment: { pump, uv }, readings, done, log };
 }
 
 export function parseWeatherDoc(v: unknown): WeatherDoc | null {

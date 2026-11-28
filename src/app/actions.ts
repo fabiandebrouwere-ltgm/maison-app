@@ -4,8 +4,9 @@ import { CONFIG } from '../core/config.ts';
 import { shiftDays, shortDate } from '../core/dates.ts';
 import { chooseBy, emptyMeals, mergeDays, setMeal, toggleFoodbag } from '../core/meals.ts';
 import { addReading, markPoolTaskDone, type PoolTask } from '../core/pool.ts';
-import { isWeekly, markDone, restore } from '../core/tasks.ts';
-import type { By, ISODate, MealKey, PoolDoc } from '../core/types.ts';
+import { addLogEntry, formatMinutes, labelForTask, newLogId, removeLogEntry } from '../core/poolTime.ts';
+import { isPoolTask, isWeekly, markDone, restore } from '../core/tasks.ts';
+import type { By, ISODate, MealKey, PoolDoc, PoolLogEntry } from '../core/types.ts';
 import { parseMealsDoc, parsePoolDoc, parseSubscriptions, parseTasksDoc, parseVapidPublic, parseWeatherDoc } from '../core/validate.ts';
 import { explainError, GitHubClient, GitHubError } from './services/github.ts';
 import { notifState, subscribe } from './services/push.ts';
@@ -88,7 +89,7 @@ function setSaving(id: string, on: boolean) {
   saving.value = next;
 }
 
-export async function markTaskDone(id: string, date: ISODate): Promise<void> {
+export async function markTaskDone(id: string, date: ISODate, minutes?: number): Promise<void> {
   const doc = tasks.value;
   const task = doc?.tasks.find((t) => t.id === id);
   if (!doc || !task || saving.value.has(id)) return;
@@ -103,8 +104,15 @@ export async function markTaskDone(id: string, date: ISODate): Promise<void> {
     tasks.value = saved;
     storage.setJson(KEYS.tasks, saved);
     const next = saved.tasks.find((t) => t.id === id)?.due ?? '';
+    // Temps passé sur une tâche de la piscine : noté dans le journal de pool.json.
+    let logId: string | null = null;
+    if (minutes && isPoolTask(task) && pool.value) {
+      logId = newLogId();
+      const entry: PoolLogEntry = { id: logId, date, label: labelForTask(task.id, task.name), minutes, taskId: task.id };
+      await savePool((p) => addLogEntry(p, entry), `App : piscine, ${formatMinutes(minutes)} pour ${entry.label}`).catch(() => { logId = null; });
+    }
     showToast(isWeekly(task) ? `${task.name} : fait. Prochaine commande avant le ${shortDate(next)}.` : `${task.name} : fait. Prochaine fois le ${shortDate(next)}.`, {
-      action: { label: 'Annuler', run: () => void undoTask(id, task.name, before) },
+      action: { label: 'Annuler', run: () => void undoTask(id, task.name, before, logId) },
     });
   } catch (e) {
     batch(() => { tasks.value = restore(tasks.value ?? doc, id, before); listMoveTick.value++; });
@@ -114,10 +122,11 @@ export async function markTaskDone(id: string, date: ISODate): Promise<void> {
   }
 }
 
-async function undoTask(id: string, name: string, before: { lastDone: ISODate | null; due: ISODate }) {
+async function undoTask(id: string, name: string, before: { lastDone: ISODate | null; due: ISODate }, logId: string | null = null) {
   setSaving(id, true);
   try {
     const saved = await requireClient().updateJson(CONFIG.paths.tasks, parseTasksDoc, (cur) => restore(cur, id, before), `App : annulation pour ${id}`);
+    if (logId) await savePool((p) => removeLogEntry(p, logId), `App : piscine, annulation du temps pour ${id}`);
     batch(() => { tasks.value = saved; listMoveTick.value++; });
     storage.setJson(KEYS.tasks, saved);
     showToast(`${name} : annulé.`);
@@ -239,22 +248,28 @@ export async function recordReading(date: ISODate, waterC: number): Promise<void
   }
 }
 
-export async function completePoolTask(task: PoolTask, date: ISODate): Promise<void> {
+export async function completePoolTask(task: PoolTask, date: ISODate, minutes?: number): Promise<void> {
   const before = pool.value;
   if (!before || saving.value.has(`pool-${task.id}`)) return;
   const key = `pool-${task.id}`;
-  pool.value = markPoolTaskDone(before, task, date);
+  const logId = minutes ? newLogId() : null;
+  const apply = (p: PoolDoc) => {
+    const done = markPoolTaskDone(p, task, date);
+    return logId && minutes ? addLogEntry(done, { id: logId, date, label: labelForTask(task.id, task.name), minutes, taskId: task.id }) : done;
+  };
+  pool.value = apply(before);
   setSaving(key, true);
   try {
-    await savePool((p) => markPoolTaskDone(p, task, date), `App : piscine, ${task.id} fait le ${date}`);
+    await savePool(apply, `App : piscine, ${task.id} fait le ${date}${minutes ? ` (${formatMinutes(minutes)})` : ''}`);
     // Annuler : on remet la date précédente (ou rien) et l'équipement d'avant.
     const restore = (p: PoolDoc): PoolDoc => {
       const done = { ...p.done };
       const prev = before.done[task.id];
       if (prev) done[task.id] = prev; else delete done[task.id];
-      return { ...p, done, equipment: before.equipment };
+      const restored = { ...p, done, equipment: before.equipment };
+      return logId ? removeLogEntry(restored, logId) : restored;
     };
-    showToast(`${task.name} : fait.`, {
+    showToast(minutes ? `${task.name} : fait (${formatMinutes(minutes)}).` : `${task.name} : fait.`, {
       action: {
         label: 'Annuler',
         run: () => void savePool(restore, `App : annulation piscine ${task.id}`)
@@ -293,5 +308,40 @@ export async function refreshWeather(): Promise<void> {
       ? "Le jeton n'a pas le droit Actions : lance « Rappels maison » depuis GitHub."
       : explainError(e);
     showToast(msg, { error: true, duration: 8000 });
+  }
+}
+
+
+/** Opération libre (hors programme) : taille des plantes, vidange… */
+export async function addPoolOperation(label: string, date: ISODate, minutes: number): Promise<void> {
+  const before = pool.value;
+  const clean = label.trim().slice(0, 80);
+  if (!before || !clean || !(minutes >= 1 && minutes <= 1440)) return;
+  const entry: PoolLogEntry = { id: newLogId(), date, label: clean, minutes };
+  pool.value = addLogEntry(before, entry);
+  try {
+    await savePool((p) => addLogEntry(p, entry), `App : piscine, ${formatMinutes(minutes)} pour ${clean}`);
+    showToast(`${clean} : ${formatMinutes(minutes)} noté.`, {
+      action: { label: 'Annuler', run: () => void removePoolLogEntry(entry.id, false) },
+    });
+  } catch (e) {
+    pool.value = before;
+    showToast(`Pas enregistré. ${explainError(e)}`, { error: true, duration: 7000 });
+  }
+}
+
+export async function removePoolLogEntry(id: string, withUndo = true): Promise<void> {
+  const before = pool.value;
+  const entry = before?.log.find((e) => e.id === id);
+  if (!before || !entry) return;
+  pool.value = removeLogEntry(before, id);
+  try {
+    await savePool((p) => removeLogEntry(p, id), `App : piscine, suppression d'une opération (${entry.label})`);
+    showToast(`${entry.label} (${formatMinutes(entry.minutes)}) supprimé.`, withUndo
+      ? { action: { label: 'Annuler', run: () => void savePool((p) => addLogEntry(p, entry), `App : piscine, rétablissement (${entry.label})`).then(() => showToast('Rétabli.')) } }
+      : {});
+  } catch (e) {
+    pool.value = before;
+    showToast(`Pas supprimé. ${explainError(e)}`, { error: true, duration: 7000 });
   }
 }

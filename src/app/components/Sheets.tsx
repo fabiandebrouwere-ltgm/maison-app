@@ -1,10 +1,11 @@
 // Feuilles : « Marquer comme fait » et Réglages.
 import { useEffect, useState } from 'preact/hooks';
 import { longDate, shiftDays } from '../../core/dates.ts';
-import { frequencyLabel, leadDaysOf, statusOf } from '../../core/tasks.ts';
+import { QUICK_DURATIONS } from '../../core/poolTime.ts';
+import { frequencyLabel, isPoolTask, leadDaysOf, statusOf } from '../../core/tasks.ts';
 import { enableNotifications, load, markTaskDone, refreshNotif, sendTestNotification, signOut } from '../actions.ts';
 import { loadStatus, notif, openTaskId, settingsOpen, subscriptions, tasks, today } from '../state.ts';
-import { Segmented, Sheet, TaskTile } from './primitives.tsx';
+import { DurationPicker, Segmented, Sheet, TaskTile } from './primitives.tsx';
 
 type When = 'today' | 'yesterday' | 'other';
 const WHEN: ReadonlyArray<{ value: When; label: string }> = [
@@ -20,9 +21,10 @@ export function TaskSheet() {
   const [shown, setShown] = useState(task);
   const [when, setWhen] = useState<When>('today');
   const [other, setOther] = useState(today.value);
+  const [minutes, setMinutes] = useState<number | null>(null);
 
   useEffect(() => {
-    if (task) { setShown(task); setWhen('today'); setOther(today.value); }
+    if (task) { setShown(task); setWhen('today'); setOther(today.value); setMinutes(null); }
   }, [id]);
 
   const onClosed = (value: string) => {
@@ -30,7 +32,7 @@ export function TaskSheet() {
     openTaskId.value = null;
     if (value !== 'done' || !t) return;
     const date = when === 'today' ? today.value : when === 'yesterday' ? shiftDays(today.value, -1) : (other || today.value);
-    void markTaskDone(t.id, date);
+    void markTaskDone(t.id, date, isPoolTask(t) ? (minutes ?? undefined) : undefined);
   };
 
   return (
@@ -57,6 +59,7 @@ export function TaskSheet() {
                 onInput={(e) => setOther(e.currentTarget.value)} />
             )}
           </fieldset>
+          {isPoolTask(shown) && <DurationPicker value={minutes} onChange={setMinutes} quick={QUICK_DURATIONS} />}
           <button type="submit" value="done" class="btn btn-primary btn-block" id="sheet-done">Marquer comme fait</button>
           <button type="submit" value="cancel" class="btn btn-plain btn-block" formNoValidate>Fermer</button>
         </form>

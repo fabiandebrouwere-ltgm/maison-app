@@ -34,6 +34,7 @@ export const samplePool = () => ({
   equipment: { pump: '4h', uv: 'off' },
   readings: [],
   done: {},
+  log: [] as Array<Record<string, unknown>>,
 });
 
 export interface Put { file: string; message: string; data: any }

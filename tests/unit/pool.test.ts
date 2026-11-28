@@ -22,6 +22,7 @@ const pool = (over: Partial<PoolDoc> = {}): PoolDoc => ({
   equipment: { pump: '4h', uv: 'off' },
   readings: [],
   done: {},
+  log: [],
   ...over,
 });
 

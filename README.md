@@ -4,7 +4,7 @@ PWA personnelle installée sur iPhone, trois onglets :
 
 - **Maison** : rappels d'entretien (prochaine échéance, liste, « Marquer comme fait » avec annulation).
 - **Repas** : commande Foodbag de la semaine ; pour chaque repas (petit-déj, midi, soir), qui l'a préparé (moi, quelqu'un d'autre, N.A.) et s'il s'agit d'un Foodbag.
-- **Piscine** : température de l'eau (estimée d'après la météo, recalée par les relevés au thermomètre), programme d'entretien avec urgence progressive (possible, à faire d'ici X jours, au plus vite), pompe et lampe UV, alertes gel, canicule et vent, prévisions 7 jours.
+- **Piscine** : temps passé à l'entretien (par semaine, mois, année), température de l'eau (estimée d'après la météo, recalée par les relevés au thermomètre), programme d'entretien avec urgence progressive (possible, à faire d'ici X jours, au plus vite), pompe et lampe UV, alertes gel, canicule et vent, prévisions 7 jours.
 - **Statistiques** : part des repas Foodbag préparés par moi, part des repas préparés par moi (N.A. exclus), répartition par repas.
 
 Notifications push : 14 jours avant chaque échéance, le jour même, puis tous les 3 jours en cas de retard ; Foodbag le lundi vers 19 h et le mardi vers 18 h.
@@ -71,6 +71,7 @@ Chaque push sur `main` passe la CI ; si tout est vert, la nouvelle version est p
 - **Urgence** : *possible* (seuil à moins de 1–2 °C ou prévu dans la semaine), *à faire d'ici X jours* (prévu dans les 3 jours ou franchi aujourd'hui), *au plus vite* (franchi nettement ou depuis 2 jours).
 - **Météo** : `data/weather.json`, écrit par le workflow à chaque passage (Open-Meteo, coordonnées arrondies à ~1 km).
 - **Notifications** : une à « à faire bientôt », une à « au plus vite », jamais de répétition au même niveau.
+- **Temps passé** (`log`) : `{ "id", "date", "label", "minutes", "taskId"? }`, noté en marquant une opération comme faite (durée facultative) ou via « Noter une opération ». Totaux par semaine (du lundi), mois et année dans *Statistiques → Piscine* (`src/core/poolTime.ts`).
 
 ## Ajouter une tâche
 
