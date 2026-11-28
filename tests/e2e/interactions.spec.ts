@@ -112,3 +112,24 @@ test.describe('notifications', () => {
     expect(gh.dispatches).toEqual([{ ref: 'main', inputs: { test: 'true' } }]);
   });
 });
+
+test.describe("barre d'onglets en verre", () => {
+  test("la lentille suit l'onglet actif", async ({ signedIn: page }) => {
+    const lens = page.locator('.tab-lens');
+    await expect(lens).toHaveAttribute('style', /--i: ?0/);
+    await page.click('.tab[data-tab=stats]');
+    await expect(lens).toHaveAttribute('style', /--i: ?2/);
+    await page.click('.tab[data-tab=repas]');
+    await expect(lens).toHaveAttribute('style', /--i: ?1/);
+    await expect(page.locator('.tab[data-tab=repas]')).toHaveAttribute('aria-current', 'page');
+  });
+
+  test('la barre flottante ne masque pas le bas de la page', async ({ signedIn: page }) => {
+    await page.click('.tab[data-tab=stats]');
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await page.waitForTimeout(200);
+    const lastBottom = await page.locator('#coverage').evaluate((el) => el.getBoundingClientRect().bottom);
+    const barTop = await page.locator('#tabbar').evaluate((el) => el.getBoundingClientRect().top);
+    expect(lastBottom).toBeLessThanOrEqual(barTop);
+  });
+});

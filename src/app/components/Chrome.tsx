@@ -1,9 +1,10 @@
 // Habillage commun : grand titre, barre compacte, barre d'onglets, tirer pour actualiser.
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { weeklyState } from '../../core/tasks.ts';
 import { load } from '../actions.ts';
 import { settingsOpen, tab, TAB_TITLES, tasks, today, type Tab } from '../state.ts';
 import { Gear, TabHouse, TabMeals, TabStats } from './Icons.tsx';
+import { reducedMotion } from './primitives.tsx';
 
 const openSettings = () => { settingsOpen.value = true; };
 
@@ -40,8 +41,33 @@ const TABS: ReadonlyArray<{ id: Tab; label: string; Icon: typeof TabHouse }> = [
 
 export function TabBar() {
   const urgent = weeklyState(tasks.value, today.value)?.urgent ?? false;
+  const index = Math.max(0, TABS.findIndex((t) => t.id === tab.value));
+  const lens = useRef<HTMLSpanElement>(null);
+  const prev = useRef<number | null>(null);
+
+  // La lentille glisse vers le nouvel onglet en s'étirant, comme une goutte, puis se pose avec un léger rebond.
+  useLayoutEffect(() => {
+    const el = lens.current;
+    const from = prev.current;
+    prev.current = index;
+    if (!el || from === null || from === index || reducedMotion() || !el.animate) return;
+    const w = el.offsetWidth;
+    const a = from * w;
+    const b = index * w;
+    const stretch = 1 + Math.min(0.35, Math.abs(index - from) * 0.18);
+    el.animate(
+      [
+        { transform: `translateX(${a}px) scale(1, 1)` },
+        { transform: `translateX(${a + (b - a) * 0.55}px) scale(${stretch}, ${2 - stretch})`, offset: 0.45 },
+        { transform: `translateX(${b}px) scale(1, 1)` },
+      ],
+      { duration: 480, easing: 'cubic-bezier(.3, 1.25, .45, 1)' },
+    );
+  }, [index]);
+
   return (
     <nav class="tabbar" id="tabbar" aria-label="Sections">
+      <span class="tab-lens" ref={lens} aria-hidden="true" style={{ '--i': String(index) }} />
       {TABS.map(({ id, label, Icon }) => (
         <a
           key={id}

@@ -95,7 +95,7 @@ code { font-size: .9em; }
   max-width: 600px; margin: 0 auto;
   padding: calc(env(safe-area-inset-top) + 8px) var(--pad) calc(env(safe-area-inset-bottom) + 32px);
 }
-.app { padding-bottom: calc(env(safe-area-inset-bottom) + 49px + 32px); }
+.app { padding-bottom: calc(var(--tabbar-space) + 28px); }
 .title-row { display: flex; align-items: center; justify-content: space-between; padding-top: 44px; }
 .large-title { margin: 0; font-size: 2.05rem; line-height: 1.2; font-weight: 700; letter-spacing: .01em; }
 .icon-btn {
@@ -290,7 +290,7 @@ html.locked, html.locked body { overflow: hidden; }
 
 /* ---------- toast ---------- */
 .toast {
-  position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 49px + 12px); z-index: 10;
+  position: fixed; left: 50%; bottom: calc(var(--tabbar-space) + 12px); z-index: 10;
   transform: translateX(-50%);
   width: calc(100% - 32px); max-width: 520px;
   display: flex; align-items: center; gap: 12px;
@@ -334,27 +334,82 @@ html.locked, html.locked body { overflow: hidden; }
 @keyframes hero-in { from { opacity: 0; transform: scale(.98); } }
 .prompt.leaving { animation: fade-out .2s forwards; }
 
-/* ---------- barre d'onglets ---------- */
+/* ---------- barre d'onglets : verre liquide ----------
+   Capsule flottante translucide. Safari ne permet pas la réfraction (déformation du fond) :
+   l'effet repose sur le flou + la saturation du fond, un reflet en haut, un liseré lumineux
+   et une « lentille » de verre qui glisse sous l'onglet actif. */
+:root {
+  --tabbar-h: 62px;
+  --tabbar-gap: 10px;
+  --tabbar-space: calc(env(safe-area-inset-bottom) + var(--tabbar-h) + var(--tabbar-gap));
+  --glass-bg: rgba(255, 255, 255, .5);
+  --glass-edge: rgba(255, 255, 255, .75);
+  --glass-shine: rgba(255, 255, 255, .9);
+  --glass-shadow: 0 12px 32px rgba(24, 20, 60, .16), 0 2px 6px rgba(24, 20, 60, .08);
+  --glass-lens: linear-gradient(180deg, rgba(255, 255, 255, .95), rgba(240, 238, 255, .7));
+  --glass-sheen-top: rgba(255, 255, 255, .55);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --glass-bg: rgba(44, 44, 52, .5);
+    --glass-edge: rgba(255, 255, 255, .16);
+    --glass-shine: rgba(255, 255, 255, .28);
+    --glass-shadow: 0 12px 32px rgba(0, 0, 0, .55), 0 2px 6px rgba(0, 0, 0, .3);
+    --glass-lens: rgba(255, 255, 255, .13);
+    --glass-sheen-top: rgba(255, 255, 255, .12);
+  }
+}
 .tabbar {
-  position: fixed; inset: auto 0 0 0; z-index: 6;
+  position: fixed; z-index: 6;
+  left: 50%; bottom: calc(env(safe-area-inset-bottom) + var(--tabbar-gap));
+  transform: translateX(-50%);
+  width: min(calc(100% - 32px), 360px); height: var(--tabbar-h);
   display: grid; grid-template-columns: repeat(3, 1fr);
-  padding: 0 max(env(safe-area-inset-left), 8px) env(safe-area-inset-bottom);
-  background: var(--navbar);
-  -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
-  border-top: .5px solid var(--sep);
+  padding: 5px; border-radius: 999px; isolation: isolate;
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: blur(22px) saturate(190%) brightness(1.04);
+  backdrop-filter: blur(22px) saturate(190%) brightness(1.04);
+  border: .5px solid var(--glass-edge);
+  box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-shine), inset 0 -1px 1px rgba(255, 255, 255, .1);
+}
+/* Reflet : la lumière arrive du haut et glisse sur le bord de la capsule. */
+.tabbar::before {
+  content: ""; position: absolute; inset: 0; z-index: -2; border-radius: inherit; pointer-events: none;
+  background:
+    linear-gradient(180deg, var(--glass-sheen-top) 0%, transparent 48%),
+    radial-gradient(90% 120% at 12% -10%, var(--glass-sheen-top), transparent 55%);
+}
+/* Lentille sous l'onglet actif ; son déplacement (avec étirement) est animé par TabBar. */
+.tab-lens {
+  position: absolute; z-index: -1; top: 5px; bottom: 5px; left: 5px;
+  width: calc((100% - 10px) / 3); border-radius: 999px; pointer-events: none;
+  background: var(--glass-lens);
+  box-shadow: inset 0 0 0 .5px var(--glass-edge), inset 0 1px 0 var(--glass-shine), 0 3px 12px rgba(24, 20, 60, .14), 0 0 0 .5px rgba(24, 20, 60, .06);
+  transform: translateX(calc(var(--i, 0) * 100%));
 }
 .tab {
-  position: relative; height: 49px;
+  position: relative; height: 100%; border-radius: 999px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
-  color: var(--label-3); text-decoration: none; font-size: .62rem; font-weight: 500;
-  transition: color .2s;
+  color: var(--label-2); text-decoration: none; font-size: .62rem; font-weight: 600;
+  -webkit-tap-highlight-color: transparent;
+  transition: color .25s;
 }
 .tab[aria-current=page] { color: var(--accent); }
-.tab svg { transition: transform .2s; }
-.tab:active svg { transform: scale(.9); transition: none; }
+.tab svg { transition: transform .35s cubic-bezier(.34, 1.56, .64, 1); }
+.tab:active svg { transform: scale(.82, .88); transition: transform .08s; }
+.tab:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+
+/* Sans flou (ancien navigateur) ou transparence réduite demandée : capsule opaque. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .tabbar { background: var(--cell); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .tabbar { background: var(--cell); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .tabbar::before { display: none; }
+}
 .tab-dot {
   position: absolute; top: 6px; left: calc(50% + 9px);
-  width: 9px; height: 9px; border-radius: 50%; background: var(--late); box-shadow: 0 0 0 2px var(--cell);
+  width: 9px; height: 9px; border-radius: 50%; background: var(--late); box-shadow: 0 0 0 2px var(--glass-edge);
 }
 .view.enter { animation: view-in .25s ease-out; }
 @keyframes view-in { from { opacity: 0; transform: translateY(6px); } }
