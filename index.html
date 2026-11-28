@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#23211f">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Maison">
+  <title>Maison</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="icons/favicon-32.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="bar">
+    <h1>Maison</h1>
+    <button id="refresh" class="icon-btn" aria-label="Actualiser" title="Actualiser">↻</button>
+  </header>
+
+  <main>
+    <div id="install-hint" class="note" hidden>
+      Pour recevoir les notifications : touche <strong>Partager</strong> puis <strong>Sur l'écran d'accueil</strong>,
+      et ouvre l'app depuis son icône.
+    </div>
+
+    <section id="setup" hidden>
+      <h2>Connexion</h2>
+      <p>Colle le jeton GitHub limité au repo <code>maison-app-private</code>. Il reste sur cet appareil.</p>
+      <form id="setup-form">
+        <input id="token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…" required>
+        <button type="submit" class="primary">Enregistrer</button>
+      </form>
+    </section>
+
+    <section id="list" aria-live="polite"></section>
+
+    <p id="msg" role="status"></p>
+
+    <details id="settings" hidden>
+      <summary>Réglages</summary>
+      <div class="settings-body">
+        <p id="notif-status" class="muted"></p>
+        <button id="enable-notif" class="primary">Activer les notifications</button>
+        <button id="test-notif">Envoyer une notification de test</button>
+        <button id="change-token" class="danger-link">Changer de jeton</button>
+        <p class="muted small" id="updated"></p>
+      </div>
+    </details>
+  </main>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
