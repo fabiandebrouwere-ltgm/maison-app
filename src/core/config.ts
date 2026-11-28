@@ -9,6 +9,8 @@ export const CONFIG = {
     subscriptions: 'data/subscriptions.json',
     vapid: 'data/vapid-public.json',
     notifyState: 'data/notify-state.json',
+    pool: 'data/pool.json',
+    weather: 'data/weather.json',
   },
   reminderWorkflow: 'remind.yml',
   timeZone: 'Europe/Brussels',

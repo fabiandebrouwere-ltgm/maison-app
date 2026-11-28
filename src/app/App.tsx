@@ -3,6 +3,7 @@ import { flushMeals, load, refreshNotif } from './actions.ts';
 import { loadStatus, refreshToday, selectedDay, tab, TAB_TITLES, TABS, today, token, type Tab } from './state.ts';
 import { PullToRefresh, TabBar, TitleBar } from './components/Chrome.tsx';
 import { MaisonView } from './components/MaisonView.tsx';
+import { EquipmentSheet, PiscineView, PoolTaskSheet, ReadingSheet } from './components/PiscineView.tsx';
 import { RepasView } from './components/RepasView.tsx';
 import { Setup } from './components/Setup.tsx';
 import { SettingsSheet, TaskSheet } from './components/Sheets.tsx';
@@ -61,6 +62,7 @@ function Shell() {
       <main id="app" class="app">
         <TitleBar />
         {current === 'maison' && <MaisonView />}
+        {current === 'piscine' && <PiscineView />}
         {current === 'repas' && <RepasView />}
         {current === 'stats' && <StatsView />}
         <p id="status" class={`status${status.error ? ' error' : ''}`} role="status">
@@ -70,6 +72,9 @@ function Shell() {
       <TabBar />
       <TaskSheet />
       <SettingsSheet />
+      <PoolTaskSheet />
+      <ReadingSheet />
+      <EquipmentSheet />
     </>
   );
 }

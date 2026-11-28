@@ -9,14 +9,19 @@
 //   TEST_PUSH=true    envoie seulement une notification de test ; échoue s'il n'y a aucun appareil
 //   DRY_RUN=true      n'envoie rien, affiche ce qui partirait
 //   TODAY, NOW_HOUR   forcent la date et l'heure (tests)
+//
+// Si data/pool.json existe : récupère la météo (Open-Meteo), l'enregistre dans data/weather.json
+// et notifie les tâches piscine qui deviennent urgentes.
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { CONFIG } from '../src/core/config.ts';
 import { localNow } from '../src/core/dates.ts';
-import { planAll } from '../src/core/reminders.ts';
-import type { NotifyState, PushMessage, PushSubscriptionRecord } from '../src/core/types.ts';
-import { parseSubscriptions, parseTasksDoc } from '../src/core/validate.ts';
+import { evaluatePool, mergeWeather } from '../src/core/pool.ts';
+import { planAll, planPool } from '../src/core/reminders.ts';
+import type { NotifyState, PushMessage, PushSubscriptionRecord, WeatherDoc } from '../src/core/types.ts';
+import { parsePoolDoc, parseSubscriptions, parseTasksDoc, parseWeatherDoc } from '../src/core/validate.ts';
+import { openMeteoUrl, parseOpenMeteo } from '../src/core/weather.ts';
 
 type Sender = (sub: PushSubscriptionRecord, msg: PushMessage) => Promise<void>;
 
@@ -25,6 +30,8 @@ export interface RunOptions {
   env: Record<string, string | undefined>;
   /** Injecté par les tests ; par défaut web-push. */
   send?: Sender;
+  /** Injecté par les tests ; par défaut fetch vers Open-Meteo. */
+  fetchJson?: (url: string) => Promise<unknown>;
   log?: (line: string) => void;
 }
 
@@ -51,7 +58,13 @@ async function webPushSender(env: RunOptions['env']): Promise<Sender> {
 }
 
 /** Retourne le code de sortie : 0 = ok, 1 = échec à signaler (GitHub envoie alors un e-mail). */
-export async function run({ dataDir, env, send, log = console.log }: RunOptions): Promise<number> {
+async function defaultFetchJson(url: string): Promise<unknown> {
+  const res = await fetch(url, { signal: AbortSignal.timeout(20_000) });
+  if (!res.ok) throw new Error(`Open-Meteo ${res.status}`);
+  return res.json();
+}
+
+export async function run({ dataDir, env, send, fetchJson = defaultFetchJson, log = console.log }: RunOptions): Promise<number> {
   const dry = env.DRY_RUN === 'true';
   const test = env.TEST_PUSH === 'true';
   const doc = parseTasksDoc(await readJson(dataDir, file(CONFIG.paths.tasks)));
@@ -65,9 +78,31 @@ export async function run({ dataDir, env, send, log = console.log }: RunOptions)
   }
 
   const state = ((await readJson(dataDir, file(CONFIG.paths.notifyState))) ?? {}) as NotifyState;
-  const plan = test
-    ? { notifications: [{ title: 'Maison', body: 'Notification de test : tout fonctionne.', tag: 'test', url: CONFIG.appUrl }], state }
-    : planAll(doc, state, now, CONFIG.appUrl);
+  let plan;
+  if (test) {
+    plan = { notifications: [{ title: 'Maison', body: 'Notification de test : tout fonctionne.', tag: 'test', url: CONFIG.appUrl }], state };
+  } else {
+    const base = planAll(doc, state, now, CONFIG.appUrl);
+    plan = { notifications: base.notifications, state: base.state };
+    // --- Piscine et météo ---
+    const pool = parsePoolDoc(await readJson(dataDir, file(CONFIG.paths.pool)));
+    if (pool) {
+      let weather: WeatherDoc | null = parseWeatherDoc(await readJson(dataDir, file(CONFIG.paths.weather)));
+      try {
+        const fresh = parseOpenMeteo(await fetchJson(openMeteoUrl(pool.location, doc.timezone ?? CONFIG.timeZone)));
+        weather = mergeWeather(weather, fresh, new Date().toISOString(), now.date);
+        await writeJson(dataDir, file(CONFIG.paths.weather), weather);
+        log(`Météo : ${fresh.length} jours reçus.`);
+      } catch (e) {
+        log(`Météo indisponible (${(e as Error).message}) : dernières prévisions connues utilisées.`);
+      }
+      const status = evaluatePool(pool, weather, now.date);
+      if (status.water.today !== null) log(`Eau estimée : ${status.water.today} °C (${status.water.confidence}).`);
+      const poolPlan = planPool(status.tasks, state, now.date, CONFIG.appUrl);
+      plan.notifications.push(...poolPlan.notifications);
+      plan.state = { ...Object.fromEntries(Object.entries(plan.state).filter(([k]) => !k.startsWith('pool|'))), ...poolPlan.state };
+    }
+  }
 
   log(`${now.date} ${now.hour} h : ${plan.notifications.length} notification(s)${test ? ' (test)' : ''}`);
   for (const n of plan.notifications) log(`  - ${n.title} : ${n.body}`);

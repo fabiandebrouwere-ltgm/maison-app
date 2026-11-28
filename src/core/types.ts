@@ -82,4 +82,75 @@ export interface PushMessage {
 }
 
 /** Mémoire des rappels déjà envoyés, pour ne jamais les répéter. */
-export type NotifyState = Record<string, { lead?: ISODate; due?: ISODate; last?: ISODate; sent?: ISODate }>;
+export type NotifyState = Record<string, { lead?: ISODate; due?: ISODate; last?: ISODate; sent?: ISODate; level?: string; name?: string }>;
+
+// ---------- Piscine et météo ----------
+
+export type PumpMode = 'off' | '4h' | 'continuous';
+export type UvMode = 'on' | 'off';
+
+export interface PoolReading {
+  date: ISODate;
+  /** Température de l'eau mesurée au thermomètre, en °C. */
+  waterC: number;
+}
+
+/** Seuils (°C, km/h), modifiables dans data/pool.json → settings. */
+export interface PoolSettings {
+  /** Nuit à cette température ou moins : couper la pompe. */
+  frostC: number;
+  /** Eau sous ce seuil : pompe 4 h/jour ; au-dessus : en continu. */
+  pumpContinuousFromC: number;
+  /** Lampe UV allumée à partir de ce seuil, coupée en dessous. */
+  uvOnFromC: number;
+  /** Début de saison (aspirateur, préfiltre toutes les 2 semaines). */
+  seasonFromC: number;
+  /** Nettoyage complet du filtre avant la saison. */
+  filterCleanFromC: number;
+  /** Surveillance des algues. */
+  algaeWatchFromC: number;
+  /** Risque d'algues élevé : traiter (Oxypond). */
+  algaeTreatFromC: number;
+  /** Brossage du mur sud (algues filamenteuses). */
+  brushFromC: number;
+  /** Air à partir de ce seuil : canicule. */
+  heatAirC: number;
+  /** Rafales à partir de ce seuil : vent fort. */
+  windGustKmh: number;
+}
+
+/** Modèle de température de l'eau (recalé automatiquement par les relevés). */
+export interface PoolModel {
+  /** Part de l'écart air/eau rattrapée chaque jour (0–1). */
+  k: number;
+  /** °C d'équilibre ajoutés par MJ/m² d'ensoleillement journalier. */
+  solarGain: number;
+}
+
+export interface PoolDoc {
+  version: number;
+  /** Coordonnées arrondies (≈ 1 km) envoyées au service météo. */
+  location: { lat: number; lon: number };
+  settings: PoolSettings;
+  model: PoolModel;
+  equipment: { pump: PumpMode; uv: UvMode };
+  readings: PoolReading[];
+  /** Dernière réalisation de chaque tâche piscine. */
+  done: Record<string, ISODate>;
+}
+
+export interface WeatherDay {
+  date: ISODate;
+  tMin: number;
+  tMax: number;
+  tMean: number;
+  /** Rayonnement solaire du jour, MJ/m². */
+  radiation: number;
+  /** Rafale maximale, km/h. */
+  gustMax: number;
+}
+
+export interface WeatherDoc {
+  fetchedAt: string;
+  days: WeatherDay[];
+}

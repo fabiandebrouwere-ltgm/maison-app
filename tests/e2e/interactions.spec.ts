@@ -118,9 +118,9 @@ test.describe("barre d'onglets en verre", () => {
     const lens = page.locator('.tab-lens');
     await expect(lens).toHaveAttribute('style', /--i: ?0/);
     await page.click('.tab[data-tab=stats]');
-    await expect(lens).toHaveAttribute('style', /--i: ?2/);
+    await expect(lens).toHaveAttribute('style', /--i: ?3/);
     await page.click('.tab[data-tab=repas]');
-    await expect(lens).toHaveAttribute('style', /--i: ?1/);
+    await expect(lens).toHaveAttribute('style', /--i: ?2/);
     await expect(page.locator('.tab[data-tab=repas]')).toHaveAttribute('aria-current', 'page');
   });
 

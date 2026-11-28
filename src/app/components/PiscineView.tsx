@@ -1,0 +1,308 @@
+// Onglet Piscine : température de l'eau (estimée ou mesurée), équipement, programme d'entretien,
+// alertes météo et prévisions.
+import { useState } from 'preact/hooks';
+import { daysBetween, formatFr, shiftDays } from '../../core/dates.ts';
+import { evaluatePool, LEVEL_LABEL, PUMP_LABEL, UV_LABEL, type Level, type PoolStatus, type PoolTask, type WaterPoint } from '../../core/pool.ts';
+import type { PumpMode, UvMode } from '../../core/types.ts';
+import { completePoolTask, recordReading, refreshWeather, setEquipment } from '../actions.ts';
+import { equipmentOpen, openPoolTaskId, pool, readingOpen, saving, today, weather } from '../state.ts';
+import { Disclosure, Frost, Sun, Wind } from './Icons.tsx';
+import { Segmented, Sheet } from './primitives.tsx';
+
+const nf1 = new Intl.NumberFormat('fr-BE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const nf0 = new Intl.NumberFormat('fr-BE', { maximumFractionDigits: 0 });
+
+export const poolStatus = (): PoolStatus | null => (pool.value ? evaluatePool(pool.value, weather.value, today.value) : null);
+
+const chipText = (t: PoolTask) => {
+  if (t.level === 'urgent') return 'Au plus vite';
+  if (t.level === 'soon') return t.inDays === 0 ? "Aujourd'hui" : t.inDays === 1 ? "D'ici demain" : `D'ici ${t.inDays} jours`;
+  if (t.level === 'possible') return 'Possible';
+  return 'OK';
+};
+
+// ---------- courbe de température de l'eau (14 jours passés + 7 de prévision) ----------
+function WaterChart({ series, todayIso }: { series: WaterPoint[]; todayIso: string }) {
+  const pts = series.filter((p) => daysBetween(todayIso, p.date) >= -14 && daysBetween(todayIso, p.date) <= 7);
+  if (pts.length < 2) return null;
+  const W = 320; const H = 84; const padY = 10;
+  const temps = pts.map((p) => p.waterC);
+  const lo = Math.floor(Math.min(...temps) - 1); const hi = Math.ceil(Math.max(...temps) + 1);
+  const x = (i: number) => (i / (pts.length - 1)) * W;
+  const y = (t: number) => padY + (1 - (t - lo) / Math.max(1, hi - lo)) * (H - 2 * padY);
+  const todayIdx = Math.max(0, pts.findIndex((p) => p.date === todayIso));
+  const path = (from: number, to: number) => pts.slice(from, to + 1).map((p, j) => `${j ? 'L' : 'M'}${x(from + j).toFixed(1)},${y(p.waterC).toFixed(1)}`).join(' ');
+  const first = pts[0]!; const last = pts.at(-1)!;
+  return (
+    <svg class="water-chart" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img"
+      aria-label={`Eau : ${nf1.format(first.waterC)} °C il y a 14 jours, ${nf1.format(pts[todayIdx]!.waterC)} °C aujourd'hui, ${nf1.format(last.waterC)} °C prévus dans 7 jours`}>
+      <line class="today-line" x1={x(todayIdx)} x2={x(todayIdx)} y1="0" y2={H} />
+      <path class="line past" d={path(0, todayIdx)} />
+      <path class="line forecast" d={path(todayIdx, pts.length - 1)} />
+      {pts.map((p, i) => (p.measured ? <circle key={p.date} class="reading" cx={x(i)} cy={y(p.waterC)} r="3.5" /> : null))}
+      <circle class="now" cx={x(todayIdx)} cy={y(pts[todayIdx]!.waterC)} r="4.5" />
+    </svg>
+  );
+}
+
+function WaterCard({ status }: { status: PoolStatus }) {
+  const { water } = status;
+  const t = water.today;
+  const label = water.confidence === 'measured' ? 'Eau mesurée' : 'Eau estimée';
+  const hint = water.confidence === 'rough'
+    ? 'Estimation approximative : fais un relevé pour la caler.'
+    : water.lastReading ? `Calée sur ton relevé du ${formatFr(water.lastReading.date, { day: 'numeric', month: 'long' })}.` : '';
+  return (
+    <section class="hero water-card" id="water-card">
+      <div class="water-top">
+        <div>
+          <p class="hero-kicker"><span>{label}</span></p>
+          <p class="water-temp"><span id="water-temp">{t === null ? '—' : nf1.format(t)}</span><small> °C</small></p>
+          {hint && <p class="water-hint">{hint}</p>}
+        </div>
+        <button class="btn btn-tinted" id="add-reading" onClick={() => { readingOpen.value = true; }}>Saisir un relevé</button>
+      </div>
+      <WaterChart series={water.series} todayIso={today.value} />
+      <div class="chart-legend" aria-hidden="true">
+        <span><i class="key past" />14 derniers jours</span>
+        <span><i class="key forecast" />Prévision</span>
+        <span><i class="key reading" />Relevé</span>
+      </div>
+    </section>
+  );
+}
+
+function Equipment() {
+  const p = pool.value!;
+  return (
+    <>
+      <h2 class="section-header">Équipement</h2>
+      <ul class="group" id="equipment">
+        <li class="row">
+          <button class="row-link" id="edit-equipment" onClick={() => { equipmentOpen.value = true; }}>
+            <span class="row-main"><span class="row-title">Pompe</span></span>
+            <span class="row-value" id="pump-state">{PUMP_LABEL[p.equipment.pump]}</span>
+            <Disclosure />
+          </button>
+        </li>
+        <li class="row">
+          <button class="row-link" onClick={() => { equipmentOpen.value = true; }}>
+            <span class="row-main"><span class="row-title">Lampe UV</span></span>
+            <span class="row-value" id="uv-state">{UV_LABEL[p.equipment.uv]}</span>
+            <Disclosure />
+          </button>
+        </li>
+      </ul>
+    </>
+  );
+}
+
+function TaskGroup({ level, tasks }: { level: Level; tasks: PoolTask[] }) {
+  if (!tasks.length) return null;
+  return (
+    <>
+      <h2 class="section-header">{LEVEL_LABEL[level]}</h2>
+      <ul class="group pool-tasks" data-level={level}>
+        {tasks.map((t) => (
+          <li class="row" key={t.id} data-task={t.id}>
+            <button class="row-link" onClick={() => { openPoolTaskId.value = t.id; }} disabled={saving.value.has(`pool-${t.id}`)}>
+              <span class={`level-dot ${t.level}`} aria-hidden="true" />
+              <span class="row-main">
+                <span class="row-title">{t.name}</span>
+                <span class="row-sub">{t.reason}</span>
+              </span>
+              <span class={`level-chip ${t.level}`}>{chipText(t)}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function Alerts({ status }: { status: PoolStatus }) {
+  if (!status.alerts.length) return null;
+  const Icon = { frost: Frost, heat: Sun, wind: Wind } as const;
+  return (
+    <>
+      <h2 class="section-header">Alertes météo</h2>
+      <ul class="group" id="alerts">
+        {status.alerts.map((a) => {
+          const I = Icon[a.kind];
+          return <li class={`row static alert ${a.kind}`} key={`${a.kind}-${a.date}`}><I /><span class="row-main"><span class="row-title">{a.text}</span></span></li>;
+        })}
+      </ul>
+    </>
+  );
+}
+
+function Forecast({ status }: { status: PoolStatus }) {
+  if (!status.forecast.length) return null;
+  return (
+    <>
+      <h2 class="section-header">7 prochains jours</h2>
+      <div class="card forecast" id="forecast" role="table" aria-label="Prévisions">
+        <div role="row" class="fc-head">
+          <span role="columnheader" />
+          <span role="columnheader">Air</span>
+          <span role="columnheader">Eau</span>
+        </div>
+        {status.forecast.slice(0, 7).map((d) => {
+          const n = daysBetween(today.value, d.date);
+          const name = n === 0 ? "Aujourd'hui" : n === 1 ? 'Demain' : formatFr(d.date, { weekday: 'long' });
+          return (
+            <div role="row" class="fc-row" key={d.date}>
+              <span role="cell" class="fc-day">{name.charAt(0).toUpperCase() + name.slice(1)}
+                {d.tMin <= (pool.value?.settings.frostC ?? 0) && <span class="fc-flag frost" title="Gel"><Frost /></span>}
+                {d.gustMax >= (pool.value?.settings.windGustKmh ?? 60) && <span class="fc-flag wind" title="Vent fort"><Wind /></span>}
+              </span>
+              <span role="cell" class="fc-air">{nf0.format(d.tMin)}° / {nf0.format(d.tMax)}°</span>
+              <span role="cell" class="fc-water">{d.waterC === null ? '—' : `${nf1.format(d.waterC)}°`}</span>
+            </div>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+export function PiscineView() {
+  const p = pool.value;
+  if (!p) {
+    return (
+      <section class="view" id="view-piscine">
+        <section class="hero"><p class="empty">Le fichier <code>data/pool.json</code> n'existe pas encore dans le repo privé.</p></section>
+      </section>
+    );
+  }
+  const status = poolStatus()!;
+  const groups = (['urgent', 'soon', 'possible'] as Level[]).map((l) => [l, status.tasks.filter((t) => t.level === l)] as const);
+  const ok = status.tasks.filter((t) => t.level === 'ok');
+  const w = weather.value;
+  const fetched = w?.fetchedAt ? new Date(w.fetchedAt) : null;
+  const stale = !fetched || Date.now() - fetched.getTime() > 36 * 3600_000;
+
+  return (
+    <section class="view" id="view-piscine">
+      <WaterCard status={status} />
+      {groups.map(([l, list]) => <TaskGroup key={l} level={l} tasks={list} />)}
+      <Alerts status={status} />
+      <Equipment />
+      <Forecast status={status} />
+      {ok.length > 0 && (
+        <details class="ok-tasks" id="ok-tasks">
+          <summary>Rien à faire ({ok.length})</summary>
+          <ul class="group">
+            {ok.map((t) => (
+              <li class="row static" key={t.id} data-task={t.id}>
+                <span class="row-main"><span class="row-title">{t.name}</span><span class="row-sub">{t.reason}</span></span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      <p class="footnote pad" id="weather-source">
+        {fetched ? `Météo Open-Meteo, mise à jour le ${fetched.toLocaleString('fr-BE', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}. ` : "Pas encore de météo. "}
+        {stale && <button class="link-btn" id="refresh-weather" onClick={() => void refreshWeather()}>Mettre à jour la météo</button>}
+      </p>
+    </section>
+  );
+}
+
+// ---------- feuilles ----------
+
+export function PoolTaskSheet() {
+  const id = openPoolTaskId.value;
+  const status = pool.value ? poolStatus() : null;
+  const task = status?.tasks.find((t) => t.id === id) ?? null;
+  const [shown, setShown] = useState<PoolTask | null>(task);
+  const [when, setWhen] = useState<'today' | 'yesterday'>('today');
+  if (task && shown?.id !== task.id) { setShown(task); setWhen('today'); }
+
+  return (
+    <Sheet id="pool-sheet" open={!!id} labelledBy="pool-sheet-title" onClosed={(v) => {
+      const t = shown;
+      openPoolTaskId.value = null;
+      if (v === 'done' && t) void completePoolTask(t, when === 'today' ? today.value : shiftDays(today.value, -1));
+    }}>
+      {(close, drag) => shown && (
+        <form class="sheet-form" onSubmit={(e) => { e.preventDefault(); close(((e as SubmitEvent).submitter as HTMLButtonElement | null)?.value || 'cancel'); }}>
+          <div class="sheet-head" {...drag}>
+            <span class={`level-dot big ${shown.level}`} aria-hidden="true" />
+            <div>
+              <h2 id="pool-sheet-title" class="sheet-title">{shown.name}</h2>
+              <p class="sheet-sub">{chipText(shown)}</p>
+            </div>
+          </div>
+          <dl class="group facts">
+            <div><dt>Pourquoi</dt><dd>{shown.reason}</dd></div>
+            {shown.sets?.pump && <div><dt>Pompe ensuite</dt><dd>{PUMP_LABEL[shown.sets.pump]}</dd></div>}
+            {shown.sets?.uv && <div><dt>Lampe UV ensuite</dt><dd>{UV_LABEL[shown.sets.uv]}</dd></div>}
+          </dl>
+          <fieldset class="when">
+            <legend class="when-label">Fait quand ?</legend>
+            <Segmented name="pool-when" label="Date" value={when} options={[{ value: 'today', label: "Aujourd'hui" }, { value: 'yesterday', label: 'Hier' }]} onChange={setWhen} />
+          </fieldset>
+          <button type="submit" value="done" class="btn btn-primary btn-block" id="pool-done">Marquer comme fait</button>
+          <button type="submit" value="cancel" class="btn btn-plain btn-block" formNoValidate>Fermer</button>
+        </form>
+      )}
+    </Sheet>
+  );
+}
+
+export function ReadingSheet() {
+  const [value, setValue] = useState('');
+  const [when, setWhen] = useState<'today' | 'yesterday'>('today');
+  const parsed = Number(value.replace(',', '.'));
+  const valid = value.trim() !== '' && Number.isFinite(parsed) && parsed >= -5 && parsed <= 45;
+  return (
+    <Sheet id="reading-sheet" open={readingOpen.value} labelledBy="reading-title" onClosed={(v) => {
+      readingOpen.value = false;
+      if (v === 'done' && valid) void recordReading(when === 'today' ? today.value : shiftDays(today.value, -1), Math.round(parsed * 10) / 10);
+      setValue('');
+      setWhen('today');
+    }}>
+      {(close, drag) => (
+        <form class="sheet-form" onSubmit={(e) => { e.preventDefault(); close(((e as SubmitEvent).submitter as HTMLButtonElement | null)?.value || 'cancel'); }}>
+          <h2 id="reading-title" class="sheet-title center" {...drag}>Relevé au thermomètre</h2>
+          <label class="field-label" for="reading-value">Température de l'eau (°C)</label>
+          <input id="reading-value" class="number-input" type="text" inputMode="decimal" autoComplete="off" placeholder="ex. 8,5"
+            value={value} onInput={(e) => setValue(e.currentTarget.value)} />
+          <Segmented name="reading-when" label="Date du relevé" value={when} options={[{ value: 'today', label: "Aujourd'hui" }, { value: 'yesterday', label: 'Hier' }]} onChange={setWhen} />
+          <button type="submit" value="done" class="btn btn-primary btn-block" id="reading-save" disabled={!valid}>Enregistrer</button>
+          <button type="submit" value="cancel" class="btn btn-plain btn-block" formNoValidate>Annuler</button>
+        </form>
+      )}
+    </Sheet>
+  );
+}
+
+export function EquipmentSheet() {
+  const p = pool.value;
+  const [pump, setPump] = useState<PumpMode>(p?.equipment.pump ?? '4h');
+  const [uv, setUv] = useState<UvMode>(p?.equipment.uv ?? 'off');
+  const [wasOpen, setWasOpen] = useState(false);
+  if (equipmentOpen.value && !wasOpen && p) { setWasOpen(true); setPump(p.equipment.pump); setUv(p.equipment.uv); }
+  return (
+    <Sheet id="equipment-sheet" open={equipmentOpen.value} labelledBy="equipment-title" onClosed={(v) => {
+      equipmentOpen.value = false;
+      setWasOpen(false);
+      if (v === 'done' && p && (pump !== p.equipment.pump || uv !== p.equipment.uv)) void setEquipment({ pump, uv });
+    }}>
+      {(close, drag) => (
+        <form class="sheet-form" onSubmit={(e) => { e.preventDefault(); close(((e as SubmitEvent).submitter as HTMLButtonElement | null)?.value || 'cancel'); }}>
+          <h2 id="equipment-title" class="sheet-title center" {...drag}>Équipement</h2>
+          <p class="footnote pad">Corrige ici si tu as changé un réglage sans passer par une tâche.</p>
+          <span class="when-label">Pompe</span>
+          <Segmented name="pump" label="Pompe" value={pump} onChange={setPump}
+            options={[{ value: 'off', label: 'Coupée' }, { value: '4h', label: '4 h/jour' }, { value: 'continuous', label: 'Continu' }]} />
+          <span class="when-label">Lampe UV</span>
+          <Segmented name="uv" label="Lampe UV" value={uv} onChange={setUv} options={[{ value: 'off', label: 'Coupée' }, { value: 'on', label: 'Allumée' }]} />
+          <button type="submit" value="done" class="btn btn-primary btn-block" id="equipment-save">Enregistrer</button>
+          <button type="submit" value="cancel" class="btn btn-plain btn-block" formNoValidate>Annuler</button>
+        </form>
+      )}
+    </Sheet>
+  );
+}

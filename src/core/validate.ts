@@ -1,7 +1,8 @@
 // Validation des fichiers JSON lus dans le repo : une donnée corrompue produit une erreur claire
 // au lieu d'un plantage ou d'un affichage incohérent.
 import { isISODate } from './dates.ts';
-import type { DayMeals, Meal, MealsDoc, PushSubscriptionRecord, Task, TasksDoc } from './types.ts';
+import { DEFAULT_MODEL, DEFAULT_SETTINGS } from './pool.ts';
+import type { DayMeals, Meal, MealsDoc, PoolDoc, PoolReading, PushSubscriptionRecord, Task, TasksDoc, WeatherDay, WeatherDoc } from './types.ts';
 
 export class DataError extends Error {
   override name = 'DataError';
@@ -93,4 +94,59 @@ export function parseSubscriptions(v: unknown): PushSubscriptionRecord[] {
 
 export function parseVapidPublic(v: unknown): string | null {
   return isObj(v) && str(v.publicKey, 200) && /^[A-Za-z0-9_-]+$/.test(v.publicKey) ? v.publicKey : null;
+}
+
+// ---------- piscine et météo ----------
+
+const num = (v: unknown, min: number, max: number): v is number => typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
+
+export function parsePoolDoc(v: unknown): PoolDoc | null {
+  if (v === null || v === undefined) return null;
+  const where = 'pool.json';
+  if (!isObj(v)) fail(where, 'objet attendu');
+  const loc = isObj(v.location) ? v.location : null;
+  if (!loc || !num(loc.lat, -90, 90) || !num(loc.lon, -180, 180)) fail(where, 'location { lat, lon } invalide');
+
+  const settings = { ...DEFAULT_SETTINGS };
+  if (isObj(v.settings)) {
+    for (const k of Object.keys(DEFAULT_SETTINGS) as Array<keyof typeof DEFAULT_SETTINGS>) {
+      const x = v.settings[k];
+      if (x !== undefined) {
+        if (!num(x, -30, 200)) fail(where, `réglage ${k} invalide`);
+        settings[k] = x;
+      }
+    }
+  }
+  const model = { ...DEFAULT_MODEL };
+  if (isObj(v.model)) {
+    if (v.model.k !== undefined) { if (!num(v.model.k, 0.01, 1)) fail(where, 'model.k doit être entre 0,01 et 1'); model.k = v.model.k; }
+    if (v.model.solarGain !== undefined) { if (!num(v.model.solarGain, 0, 2)) fail(where, 'model.solarGain invalide'); model.solarGain = v.model.solarGain; }
+  }
+
+  const eq = isObj(v.equipment) ? v.equipment : {};
+  const pump = eq.pump === 'off' || eq.pump === '4h' || eq.pump === 'continuous' ? eq.pump : fail(where, 'equipment.pump : off, 4h ou continuous');
+  const uv = eq.uv === 'on' || eq.uv === 'off' ? eq.uv : fail(where, 'equipment.uv : on ou off');
+
+  const readings: PoolReading[] = (Array.isArray(v.readings) ? v.readings : []).map((r, i) => {
+    if (!isObj(r) || !isISODate(r.date) || !num(r.waterC, -5, 45)) fail(where, `relevé n° ${i + 1} invalide (date AAAA-MM-JJ, waterC entre -5 et 45)`);
+    return { date: r.date, waterC: r.waterC };
+  });
+
+  const done: Record<string, string> = {};
+  if (isObj(v.done)) {
+    for (const [k, d] of Object.entries(v.done)) {
+      if (!/^[a-z0-9-]{1,40}$/.test(k) || !isISODate(d)) fail(where, `done.${k} invalide`);
+      done[k] = d;
+    }
+  }
+  return { version: 1, location: { lat: loc.lat as number, lon: loc.lon as number }, settings, model, equipment: { pump, uv }, readings, done };
+}
+
+export function parseWeatherDoc(v: unknown): WeatherDoc | null {
+  if (v === null || v === undefined) return null;
+  if (!isObj(v) || !Array.isArray(v.days)) fail('weather.json', 'liste « days » manquante');
+  const days: WeatherDay[] = v.days.filter((d): d is WeatherDay =>
+    isObj(d) && isISODate(d.date) && num(d.tMin, -60, 60) && num(d.tMax, -60, 60) && num(d.tMean, -60, 60)
+    && num(d.radiation, 0, 50) && num(d.gustMax, 0, 400));
+  return { fetchedAt: typeof v.fetchedAt === 'string' ? v.fetchedAt : '', days };
 }

@@ -85,7 +85,7 @@ export function Segmented<T extends string>({ id, name, value, options, onChange
 }) {
   const index = Math.max(0, options.findIndex((o) => o.value === value));
   return (
-    <div id={id} class={`segmented ${cls}`} role="radiogroup" aria-label={label} style={{ '--i': String(index) }}>
+    <div id={id} class={`segmented ${cls}`} role="radiogroup" aria-label={label} style={{ '--i': String(index), '--n': String(options.length) }}>
       <span class="seg-thumb" aria-hidden="true" />
       {options.map((o) => (
         <label key={o.value}>

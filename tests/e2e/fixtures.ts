@@ -19,6 +19,23 @@ export const sampleMeals = () => ({
   },
 });
 
+/** Météo type autour du 28/11/2026 : doux, gel la nuit du 28 au 29, vent fort le 1er décembre. */
+export const sampleWeather = () => {
+  const days = [];
+  for (let i = -30; i <= 7; i++) {
+    const date = new Date(Date.parse('2026-11-28T00:00:00Z') + i * 86_400_000).toISOString().slice(0, 10);
+    days.push({ date, tMin: i === 1 ? -3 : 2, tMax: 8, tMean: 5, radiation: 2, gustMax: i === 3 ? 75 : 30 });
+  }
+  return { fetchedAt: '2026-11-28T07:02:00Z', days };
+};
+export const samplePool = () => ({
+  version: 1,
+  location: { lat: 50.44, lon: 3.97 },
+  equipment: { pump: '4h', uv: 'off' },
+  readings: [],
+  done: {},
+});
+
 export interface Put { file: string; message: string; data: any }
 
 export class FakeGitHub {
@@ -26,6 +43,8 @@ export class FakeGitHub {
     'tasks.json': sampleTasks(),
     'meals.json': sampleMeals(),
     'subscriptions.json': [],
+    'pool.json': samplePool(),
+    'weather.json': sampleWeather(),
     'vapid-public.json': { publicKey: 'BCDmAEcCaAct24CzG2cy_4idVak6hZcfT4aJPunjFYEDHpOQJ0pM84cfPZr7VWC257EfMqAG8o46DtA6g1KyedU' },
   };
   puts: Put[] = [];

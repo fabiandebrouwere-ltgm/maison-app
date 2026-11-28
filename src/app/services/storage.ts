@@ -31,5 +31,7 @@ export const KEYS = {
   token: 'token',
   tasks: 'cache.tasks',
   meals: 'cache.meals',
+  pool: 'cache.pool',
+  weather: 'cache.weather',
   vapid: 'vapid',
 } as const;

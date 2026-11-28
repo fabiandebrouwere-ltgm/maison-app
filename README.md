@@ -4,6 +4,7 @@ PWA personnelle installée sur iPhone, trois onglets :
 
 - **Maison** : rappels d'entretien (prochaine échéance, liste, « Marquer comme fait » avec annulation).
 - **Repas** : commande Foodbag de la semaine ; pour chaque repas (petit-déj, midi, soir), qui l'a préparé (moi, quelqu'un d'autre, N.A.) et s'il s'agit d'un Foodbag.
+- **Piscine** : température de l'eau (estimée d'après la météo, recalée par les relevés au thermomètre), programme d'entretien avec urgence progressive (possible, à faire d'ici X jours, au plus vite), pompe et lampe UV, alertes gel, canicule et vent, prévisions 7 jours.
 - **Statistiques** : part des repas Foodbag préparés par moi, part des repas préparés par moi (N.A. exclus), répartition par repas.
 
 Notifications push : 14 jours avant chaque échéance, le jour même, puis tous les 3 jours en cas de retard ; Foodbag le lundi vers 19 h et le mardi vers 18 h.
@@ -51,6 +52,25 @@ npm run check        # types + tests unitaires + build + tests de bout en bout (
 Tests de bout en bout avec un Chrome déjà installé : `CHROME_PATH=/chemin/vers/chrome npm run e2e`.
 
 Chaque push sur `main` passe la CI ; si tout est vert, la nouvelle version est publiée sur GitHub Pages et l'iPhone la récupère à la réouverture de l'app.
+
+## Piscine (`data/pool.json`)
+
+```json
+{
+  "version": 1,
+  "location": { "lat": 50.44, "lon": 3.97 },
+  "settings": { "uvOnFromC": 12, "pumpContinuousFromC": 12 },
+  "equipment": { "pump": "4h", "uv": "off" },
+  "readings": [{ "date": "2026-11-28", "waterC": 6.5 }],
+  "done": {}
+}
+```
+
+- **Température de l'eau** (`src/core/pool.ts`) : chaque jour l'eau rattrape une part `model.k` de l'écart avec l'équilibre (air moyen + `model.solarGain` × ensoleillement + correction apprise des relevés). Un relevé remplace l'estimation du jour.
+- **Seuils** (`settings`, valeurs par défaut dans `DEFAULT_SETTINGS`) : gel 0 °C, pompe en continu et UV à partir de 12 °C, saison 12 °C, algues 20/24 °C, brossage 18 °C, canicule 30 °C, vent 60 km/h.
+- **Urgence** : *possible* (seuil à moins de 1–2 °C ou prévu dans la semaine), *à faire d'ici X jours* (prévu dans les 3 jours ou franchi aujourd'hui), *au plus vite* (franchi nettement ou depuis 2 jours).
+- **Météo** : `data/weather.json`, écrit par le workflow à chaque passage (Open-Meteo, coordonnées arrondies à ~1 km).
+- **Notifications** : une à « à faire bientôt », une à « au plus vite », jamais de répétition au même niveau.
 
 ## Ajouter une tâche
 

@@ -92,3 +92,21 @@ describe('rappels Foodbag', () => {
     expect(r.notifications[0]!.url).toBe(`${URL}#repas`);
   });
 });
+
+describe('rappels piscine', () => {
+  const t = (level: 'ok' | 'possible' | 'soon' | 'urgent', name = 'Rallumer la lampe UV') => [{ id: 'uv', name, level, inDays: 2, reason: 'Eau à 11,6 °C.' }];
+
+  it("notifie à « bientôt », de nouveau à « au plus vite », pas entre les deux", async () => {
+    const { planPool } = await import('../../src/core/reminders.ts');
+    let st: NotifyState = {};
+    const step = (tasks: ReturnType<typeof t>) => { const r = planPool(tasks, st, '2026-04-01', URL); st = r.state; return r.notifications.map((n) => n.body); };
+    expect(step(t('possible'))).toEqual([]);
+    expect(step(t('soon'))).toEqual(["D'ici 2 jours : Eau à 11,6 °C."]);
+    expect(step(t('soon'))).toEqual([]);
+    expect(step(t('urgent'))).toEqual(['Au plus vite : Eau à 11,6 °C.']);
+    expect(step(t('urgent'))).toEqual([]);
+    expect(step(t('ok'))).toEqual([]);
+    expect(st).toEqual({});
+    expect(step(t('soon', 'Couper la lampe UV'))).toHaveLength(1);
+  });
+});

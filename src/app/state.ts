@@ -3,15 +3,15 @@ import { computed, signal } from '@preact/signals';
 import { CONFIG } from '../core/config.ts';
 import { todayIn } from '../core/dates.ts';
 import { emptyMeals, type Period } from '../core/meals.ts';
-import type { ISODate, MealsDoc, PushSubscriptionRecord, TasksDoc } from '../core/types.ts';
-import { parseMealsDoc, parseTasksDoc } from '../core/validate.ts';
+import type { ISODate, MealsDoc, PoolDoc, PushSubscriptionRecord, TasksDoc, WeatherDoc } from '../core/types.ts';
+import { parseMealsDoc, parsePoolDoc, parseTasksDoc, parseWeatherDoc } from '../core/validate.ts';
 import { GitHubClient } from './services/github.ts';
 import { KEYS, storage } from './services/storage.ts';
 import type { NotifState } from './services/push.ts';
 
-export type Tab = 'maison' | 'repas' | 'stats';
-export const TABS: readonly Tab[] = ['maison', 'repas', 'stats'];
-export const TAB_TITLES: Record<Tab, string> = { maison: 'Maison', repas: 'Repas', stats: 'Statistiques' };
+export type Tab = 'maison' | 'piscine' | 'repas' | 'stats';
+export const TABS: readonly Tab[] = ['maison', 'piscine', 'repas', 'stats'];
+export const TAB_TITLES: Record<Tab, string> = { maison: 'Maison', piscine: 'Piscine', repas: 'Repas', stats: 'Statistiques' };
 
 export const token = signal<string | null>(storage.get(KEYS.token));
 export const client = computed(() => (token.value ? new GitHubClient(token.value) : null));
@@ -22,6 +22,8 @@ export const refreshToday = () => { today.value = todayIn(CONFIG.timeZone); };
 export const tasks = signal<TasksDoc | null>(storage.getJson(KEYS.tasks, parseTasksDoc));
 export const meals = signal<MealsDoc>(storage.getJson(KEYS.meals, parseMealsDoc) ?? emptyMeals());
 export const subscriptions = signal<PushSubscriptionRecord[]>([]);
+export const pool = signal<PoolDoc | null>(storage.getJson(KEYS.pool, parsePoolDoc));
+export const weather = signal<WeatherDoc | null>(storage.getJson(KEYS.weather, parseWeatherDoc));
 export const vapidKey = signal<string | null>(storage.get(KEYS.vapid));
 export const notif = signal<NotifState | null>(null);
 
@@ -39,6 +41,10 @@ export const listMoveTick = signal(0);
 
 /** Tâche ouverte dans la feuille « Marquer comme fait ». */
 export const openTaskId = signal<string | null>(null);
+/** Feuilles de l'onglet Piscine. */
+export const openPoolTaskId = signal<string | null>(null);
+export const readingOpen = signal(false);
+export const equipmentOpen = signal(false);
 export const settingsOpen = signal(false);
 
 export interface ToastData {

@@ -1,5 +1,6 @@
 // Décide quelles notifications envoyer. Fonctions pures : aucune E/S, testables à la date près.
 import { daysBetween, numericDate, plural, shiftDays, weeklyDue } from './dates.ts';
+import { LEVEL_RANK, type Level, type PoolTask } from './pool.ts';
 import { DEFAULT_LEAD_DAYS, DEFAULT_REPEAT_DAYS, isWeekly } from './tasks.ts';
 import type { ISODate, NotifyState, PushMessage, TasksDoc } from './types.ts';
 
@@ -91,4 +92,28 @@ export function planAll(doc: TasksDoc, state: NotifyState, now: Now, appUrl: str
     notifications: [...monthly.notifications, ...weekly.notifications],
     state: { ...monthly.state, ...weekly.state },
   };
+}
+
+/**
+ * Piscine : une notification quand une tâche passe à « bientôt » ou « au plus vite »,
+ * puis à nouveau seulement si elle s'aggrave ou change d'action. Une tâche revenue à
+ * « possible » ou « rien à faire » est oubliée (elle pourra notifier de nouveau plus tard).
+ */
+export function planPool(tasks: PoolTask[], state: NotifyState, today: ISODate, appUrl: string): Plan {
+  const notifications: PushMessage[] = [];
+  const keep: NotifyState = {};
+  for (const t of tasks) {
+    if (t.level !== 'soon' && t.level !== 'urgent') continue;
+    const key = `pool|${t.id}`;
+    const prev = state[key];
+    const worse = !prev || LEVEL_RANK[t.level] > LEVEL_RANK[(prev.level as Level) ?? 'ok'] || prev.name !== t.name;
+    if (worse) {
+      const when = t.level === 'urgent' ? 'Au plus vite' : t.inDays === 0 ? "Aujourd'hui" : t.inDays === 1 ? "D'ici demain" : `D'ici ${t.inDays} jours`;
+      notifications.push({ title: t.name, body: `${when} : ${t.reason}`, tag: `pool-${t.id}`, url: `${appUrl}#piscine` });
+      keep[key] = { level: t.level, name: t.name, sent: today };
+    } else {
+      keep[key] = prev;
+    }
+  }
+  return { notifications, state: keep };
 }

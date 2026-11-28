@@ -3,15 +3,16 @@ import { batch } from '@preact/signals';
 import { CONFIG } from '../core/config.ts';
 import { shiftDays, shortDate } from '../core/dates.ts';
 import { chooseBy, emptyMeals, mergeDays, setMeal, toggleFoodbag } from '../core/meals.ts';
+import { addReading, markPoolTaskDone, type PoolTask } from '../core/pool.ts';
 import { isWeekly, markDone, restore } from '../core/tasks.ts';
-import type { By, ISODate, MealKey } from '../core/types.ts';
-import { parseMealsDoc, parseSubscriptions, parseTasksDoc, parseVapidPublic } from '../core/validate.ts';
+import type { By, ISODate, MealKey, PoolDoc } from '../core/types.ts';
+import { parseMealsDoc, parsePoolDoc, parseSubscriptions, parseTasksDoc, parseVapidPublic, parseWeatherDoc } from '../core/validate.ts';
 import { explainError, GitHubClient, GitHubError } from './services/github.ts';
 import { notifState, subscribe } from './services/push.ts';
 import { KEYS, storage } from './services/storage.ts';
 import {
-  client, listMoveTick, loadStatus, meals, mealsSaveState, notif, refreshToday, saving, showToast,
-  subscriptions, tasks, today, token, vapidKey,
+  client, listMoveTick, loadStatus, meals, mealsSaveState, notif, pool, refreshToday, saving, showToast,
+  subscriptions, tasks, today, token, vapidKey, weather,
 } from './state.ts';
 
 const requireClient = () => {
@@ -35,6 +36,8 @@ export function signOut(): void {
     token.value = null;
     tasks.value = null;
     meals.value = emptyMeals();
+    pool.value = null;
+    weather.value = null;
     subscriptions.value = [];
     vapidKey.value = null;
   });
@@ -48,19 +51,25 @@ export async function load(): Promise<void> {
   refreshToday();
   try {
     await flushMeals();
-    const [t, m, s, v] = await Promise.all([
+    const [t, m, s, v, p, w] = await Promise.all([
       c.readJson(CONFIG.paths.tasks, parseTasksDoc),
       c.readJson(CONFIG.paths.meals, parseMealsDoc),
       c.readJson(CONFIG.paths.subscriptions, parseSubscriptions),
       c.readJson(CONFIG.paths.vapid, parseVapidPublic),
+      c.readJson(CONFIG.paths.pool, parsePoolDoc),
+      c.readJson(CONFIG.paths.weather, parseWeatherDoc),
     ]);
     batch(() => {
       tasks.value = t.data;
       meals.value = mergeDays(m.data, meals.value, pendingDays);
       subscriptions.value = s.data;
       if (v.data) vapidKey.value = v.data;
+      pool.value = p.data;
+      weather.value = w.data;
       loadStatus.value = { text: '', error: false, at: new Date() };
     });
+    storage.setJson(KEYS.pool, p.data);
+    storage.setJson(KEYS.weather, w.data);
     storage.setJson(KEYS.tasks, t.data);
     storage.setJson(KEYS.meals, meals.value);
     if (v.data) storage.set(KEYS.vapid, v.data);
@@ -200,3 +209,89 @@ export async function sendTestNotification(): Promise<void> {
 }
 
 export const yesterday = () => shiftDays(today.value, -1);
+
+// ---------- piscine ----------
+
+const requirePool = (p: PoolDoc | null): PoolDoc => {
+  if (!p) throw new Error('data/pool.json absent du repo privé.');
+  return p;
+};
+
+async function savePool(change: (p: PoolDoc) => PoolDoc, message: string): Promise<PoolDoc> {
+  const saved = await requireClient().updateJson(CONFIG.paths.pool, parsePoolDoc, (cur) => change(requirePool(cur)), message);
+  const doc = requirePool(saved);
+  pool.value = doc;
+  storage.setJson(KEYS.pool, doc);
+  return doc;
+}
+
+export async function recordReading(date: ISODate, waterC: number): Promise<void> {
+  const before = pool.value;
+  if (!before) return;
+  if (!(waterC >= -5 && waterC <= 45)) { showToast('Température invalide : entre -5 et 45 °C.', { error: true }); return; }
+  pool.value = addReading(before, { date, waterC });
+  try {
+    await savePool((p) => addReading(p, { date, waterC }), `App : relevé piscine ${waterC} °C le ${date}`);
+    showToast(`Relevé enregistré : ${String(waterC).replace('.', ',')} °C. L'estimation est recalée.`);
+  } catch (e) {
+    pool.value = before;
+    showToast(`Relevé non enregistré. ${explainError(e)}`, { error: true, duration: 7000 });
+  }
+}
+
+export async function completePoolTask(task: PoolTask, date: ISODate): Promise<void> {
+  const before = pool.value;
+  if (!before || saving.value.has(`pool-${task.id}`)) return;
+  const key = `pool-${task.id}`;
+  pool.value = markPoolTaskDone(before, task, date);
+  setSaving(key, true);
+  try {
+    await savePool((p) => markPoolTaskDone(p, task, date), `App : piscine, ${task.id} fait le ${date}`);
+    // Annuler : on remet la date précédente (ou rien) et l'équipement d'avant.
+    const restore = (p: PoolDoc): PoolDoc => {
+      const done = { ...p.done };
+      const prev = before.done[task.id];
+      if (prev) done[task.id] = prev; else delete done[task.id];
+      return { ...p, done, equipment: before.equipment };
+    };
+    showToast(`${task.name} : fait.`, {
+      action: {
+        label: 'Annuler',
+        run: () => void savePool(restore, `App : annulation piscine ${task.id}`)
+          .then(() => showToast(`${task.name} : annulé.`))
+          .catch((e) => showToast(`Annulation impossible. ${explainError(e)}`, { error: true })),
+      },
+    });
+  } catch (e) {
+    pool.value = before;
+    showToast(`Pas enregistré. ${explainError(e)}`, { error: true, duration: 7000 });
+  } finally {
+    setSaving(key, false);
+  }
+}
+
+export async function setEquipment(next: PoolDoc['equipment']): Promise<void> {
+  const before = pool.value;
+  if (!before) return;
+  pool.value = { ...before, equipment: next };
+  try {
+    await savePool((p) => ({ ...p, equipment: next }), `App : équipement piscine (pompe ${next.pump}, UV ${next.uv})`);
+    showToast('Équipement mis à jour.');
+  } catch (e) {
+    pool.value = before;
+    showToast(`Pas enregistré. ${explainError(e)}`, { error: true, duration: 7000 });
+  }
+}
+
+/** Relance le workflow de rappels, qui récupère la météo (environ 1 minute). */
+export async function refreshWeather(): Promise<void> {
+  try {
+    await requireClient().dispatchWorkflow(CONFIG.reminderWorkflow, {});
+    showToast('Mise à jour de la météo lancée : environ 1 minute. Tire la page vers le bas ensuite.', { duration: 7000 });
+  } catch (e) {
+    const msg = e instanceof GitHubError && (e.status === 403 || e.status === 404)
+      ? "Le jeton n'a pas le droit Actions : lance « Rappels maison » depuis GitHub."
+      : explainError(e);
+    showToast(msg, { error: true, duration: 8000 });
+  }
+}

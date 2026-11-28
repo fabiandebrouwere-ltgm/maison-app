@@ -3,7 +3,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { weeklyState } from '../../core/tasks.ts';
 import { load } from '../actions.ts';
 import { settingsOpen, tab, TAB_TITLES, tasks, today, type Tab } from '../state.ts';
-import { Gear, TabHouse, TabMeals, TabStats } from './Icons.tsx';
+import { Gear, TabHouse, TabMeals, TabPool, TabStats } from './Icons.tsx';
+import { poolStatus } from './PiscineView.tsx';
 import { reducedMotion } from './primitives.tsx';
 
 const openSettings = () => { settingsOpen.value = true; };
@@ -35,12 +36,14 @@ export function TitleBar() {
 
 const TABS: ReadonlyArray<{ id: Tab; label: string; Icon: typeof TabHouse }> = [
   { id: 'maison', label: 'Maison', Icon: TabHouse },
+  { id: 'piscine', label: 'Piscine', Icon: TabPool },
   { id: 'repas', label: 'Repas', Icon: TabMeals },
   { id: 'stats', label: 'Stats', Icon: TabStats },
 ];
 
 export function TabBar() {
   const urgent = weeklyState(tasks.value, today.value)?.urgent ?? false;
+  const poolUrgent = poolStatus()?.tasks.some((t) => t.level === 'urgent') ?? false;
   const index = Math.max(0, TABS.findIndex((t) => t.id === tab.value));
   const lens = useRef<HTMLSpanElement>(null);
   const prev = useRef<number | null>(null);
@@ -66,7 +69,7 @@ export function TabBar() {
   }, [index]);
 
   return (
-    <nav class="tabbar" id="tabbar" aria-label="Sections">
+    <nav class="tabbar" id="tabbar" aria-label="Sections" style={{ '--tabs': String(TABS.length) }}>
       <span class="tab-lens" ref={lens} aria-hidden="true" style={{ '--i': String(index) }} />
       {TABS.map(({ id, label, Icon }) => (
         <a
@@ -78,6 +81,7 @@ export function TabBar() {
           onClick={(e) => { e.preventDefault(); history.replaceState(null, '', `#${id}`); tab.value = id; }}
         >
           {id === 'repas' && urgent && <span class="tab-dot" id="repas-dot" aria-label="Commande Foodbag à passer" />}
+          {id === 'piscine' && poolUrgent && <span class="tab-dot" id="piscine-dot" aria-label="Entretien piscine urgent" />}
           <Icon />
           <span>{label}</span>
         </a>

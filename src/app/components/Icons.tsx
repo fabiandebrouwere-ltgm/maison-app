@@ -32,3 +32,20 @@ const BagGlyph = () => (<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="
 
 export const GLYPHS = { drop: DropGlyph, waves: WavesGlyph, shoe: ShoeGlyph, key: KeyGlyph, check: CheckGlyph, bag: BagGlyph } as const;
 export type GlyphName = keyof typeof GLYPHS;
+
+export const TabPool = (p: P) => (
+  <svg {...base} width={26} height={26} {...p}>
+    <path fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" d="M3 8.5c1.5 0 1.5-1.4 3-1.4s1.5 1.4 3 1.4 1.5-1.4 3-1.4 1.5 1.4 3 1.4 1.5-1.4 3-1.4 1.5 1.4 3 1.4M3 13c1.5 0 1.5-1.4 3-1.4S7.5 13 9 13s1.5-1.4 3-1.4 1.5 1.4 3 1.4 1.5-1.4 3-1.4S19.5 13 21 13M3 17.5c1.5 0 1.5-1.4 3-1.4s1.5 1.4 3 1.4 1.5-1.4 3-1.4 1.5 1.4 3 1.4 1.5-1.4 3-1.4 1.5 1.4 3 1.4" />
+  </svg>
+);
+
+/** Pictogrammes d'alerte météo. */
+export const Frost = () => (
+  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2.5v19M3.8 7.25l16.4 9.5M3.8 16.75l16.4-9.5M9.5 4l2.5 2.5L14.5 4M9.5 20l2.5-2.5 2.5 2.5" /></g></svg>
+);
+export const Sun = () => (
+  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="4.2" fill="currentColor" /><g stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6" /></g></svg>
+);
+export const Wind = () => (
+  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M3 9h11.5a2.75 2.75 0 1 0-2.75-2.75M3 13.5h15.5a2.75 2.75 0 1 1-2.75 2.75M3 18h7" /></svg>
+);
