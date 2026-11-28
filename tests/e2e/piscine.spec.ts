@@ -48,6 +48,19 @@ test.describe('onglet Piscine', () => {
     await expect(page.locator('.water-chart .reading')).toHaveCount(1);
   });
 
+  test("remplacement de la lampe UV de la piscine : affiché ici, marqué fait via la feuille habituelle", async ({ signedIn: page, gh }) => {
+    await page.click('#ok-tasks summary');
+    const row = page.locator('#ok-tasks [data-task="task-uv-piscine"]');
+    await expect(row.locator('.row-title')).toHaveText('Lampe UV piscine 75 W');
+    await expect(row.locator('.row-sub')).toHaveText('Prochain remplacement le 20 mars 2027 (tous les 2 ans).');
+    await row.locator('.row-link').click();
+    await settle(page);
+    await expect(page.locator('#sheet-title')).toHaveText('Lampe UV piscine 75 W');
+    await page.click('#sheet-done');
+    await expect(page.locator('#toast-text')).toHaveText('Lampe UV piscine 75 W : fait. Prochaine fois le 28 nov. 2028.');
+    expect(gh.putsFor('tasks.json')[0]!.data.tasks.find((t: any) => t.id === 'uv-piscine')).toMatchObject({ lastDone: '2026-11-28', due: '2028-11-28' });
+  });
+
   test("relevé absurde refusé", async ({ signedIn: page }) => {
     await page.click('#add-reading');
     await settle(page);

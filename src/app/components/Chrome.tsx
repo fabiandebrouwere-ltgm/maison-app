@@ -4,7 +4,7 @@ import { weeklyState } from '../../core/tasks.ts';
 import { load } from '../actions.ts';
 import { settingsOpen, tab, TAB_TITLES, tasks, today, type Tab } from '../state.ts';
 import { Gear, TabHouse, TabMeals, TabPool, TabStats } from './Icons.tsx';
-import { poolStatus } from './PiscineView.tsx';
+import { poolRows } from './PiscineView.tsx';
 import { reducedMotion } from './primitives.tsx';
 
 const openSettings = () => { settingsOpen.value = true; };
@@ -43,7 +43,7 @@ const TABS: ReadonlyArray<{ id: Tab; label: string; Icon: typeof TabHouse }> = [
 
 export function TabBar() {
   const urgent = weeklyState(tasks.value, today.value)?.urgent ?? false;
-  const poolUrgent = poolStatus()?.tasks.some((t) => t.level === 'urgent') ?? false;
+  const poolUrgent = poolRows().some((t) => t.level === 'urgent');
   const index = Math.max(0, TABS.findIndex((t) => t.id === tab.value));
   const lens = useRef<HTMLSpanElement>(null);
   const prev = useRef<number | null>(null);

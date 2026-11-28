@@ -9,7 +9,7 @@ test.describe('connexion', () => {
     await page.fill('#token', 'good');
     await page.click('#setup-form button[type=submit]');
     await expect(page.locator('#large-title')).toHaveText('Maison');
-    await expect(page.locator('.hero-name')).toHaveText('Lampe UV piscine 75 W');
+    await expect(page.locator('.hero-name')).toHaveText('Cartouche NV30');
     expect(gh.foreignHosts.size, [...gh.foreignHosts].join(', ')).toBe(0);
     expect(cspViolations).toEqual([]);
   });
@@ -24,12 +24,14 @@ test.describe('connexion', () => {
 });
 
 test.describe('onglet Maison', () => {
-  test('prochaine échéance et liste, sans la commande Foodbag', async ({ signedIn: page }) => {
-    await expect(page.locator('.ring-num')).toHaveText('112');
+  test('prochaine échéance et liste, sans la commande Foodbag ni la piscine', async ({ signedIn: page }) => {
+    await expect(page.locator('.hero-name')).toHaveText('Cartouche NV30');
+    await expect(page.locator('.ring-num')).toHaveText('133');
     await expect(page.locator('#list .row-title')).toHaveText([
-      'Cartouche NV30', 'Charbon actif', 'Chaussures de run', 'Lampe UV Cintropur', "Renouveler le jeton GitHub de l'app",
+      'Charbon actif', 'Chaussures de run', 'Lampe UV Cintropur', "Renouveler le jeton GitHub de l'app",
     ]);
     await expect(page.locator('[data-open="foodbag"]')).toHaveCount(0);
+    await expect(page.locator('[data-open="uv-piscine"]')).toHaveCount(0);
   });
 
   test('marquer comme fait (hier) puis annuler', async ({ signedIn: page, gh }) => {

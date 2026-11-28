@@ -8,6 +8,9 @@ export const DEFAULT_REPEAT_DAYS = 3;
 export const isWeekly = (t: Task): t is WeeklyTask => t.recurrence === 'weekly';
 export const isMonthly = (t: Task): t is MonthlyTask => !isWeekly(t);
 
+/** Tâche de la piscine (catégorie « Piscine ») : affichée dans l'onglet Piscine, pas dans Maison. */
+export const isPoolTask = (t: Task): boolean => (t.category ?? '').trim().toLowerCase() === 'piscine';
+
 export const leadDaysOf = (doc: TasksDoc | null | undefined) => doc?.reminders?.leadDays ?? DEFAULT_LEAD_DAYS;
 
 /** Échéance suivante quand la tâche est faite le `date`. */

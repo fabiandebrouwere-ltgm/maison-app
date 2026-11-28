@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { frequencyLabel, markDone, nextDue, relativeDuration, remainingFraction, restore, statusOf, weeklyState } from '../../src/core/tasks.ts';
+import { frequencyLabel, isPoolTask, markDone, nextDue, relativeDuration, remainingFraction, restore, statusOf, weeklyState } from '../../src/core/tasks.ts';
 import type { MonthlyTask, TasksDoc, WeeklyTask } from '../../src/core/types.ts';
 
 const nv30: MonthlyTask = { id: 'nv30', name: 'Cartouche NV30', intervalMonths: 6, lastDone: '2026-10-10', due: '2027-04-10' };
@@ -53,5 +53,14 @@ describe('tâches', () => {
     expect(remainingFraction(nv30, '2026-10-10')).toBe(1);
     expect(remainingFraction(nv30, '2027-01-08')).toBeCloseTo(0.5, 1);
     expect(remainingFraction(nv30, '2027-04-20')).toBe(1); // en retard : cercle plein
+  });
+});
+
+describe('tâches de la piscine', () => {
+  it('reconnues à leur catégorie, quelle que soit la casse', () => {
+    expect(isPoolTask({ ...nv30, category: 'Piscine' })).toBe(true);
+    expect(isPoolTask({ ...nv30, category: ' piscine ' })).toBe(true);
+    expect(isPoolTask({ ...nv30, category: 'Eau de pluie' })).toBe(false);
+    expect(isPoolTask(nv30)).toBe(false);
   });
 });

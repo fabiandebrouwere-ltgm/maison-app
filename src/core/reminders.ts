@@ -1,7 +1,7 @@
 // Décide quelles notifications envoyer. Fonctions pures : aucune E/S, testables à la date près.
 import { daysBetween, numericDate, plural, shiftDays, weeklyDue } from './dates.ts';
 import { LEVEL_RANK, type Level, type PoolTask } from './pool.ts';
-import { DEFAULT_LEAD_DAYS, DEFAULT_REPEAT_DAYS, isWeekly } from './tasks.ts';
+import { DEFAULT_LEAD_DAYS, DEFAULT_REPEAT_DAYS, isPoolTask, isWeekly } from './tasks.ts';
 import type { ISODate, NotifyState, PushMessage, TasksDoc } from './types.ts';
 
 export interface Now {
@@ -41,7 +41,7 @@ export function planMonthly(doc: TasksDoc, state: NotifyState, today: ISODate, a
       st.last = today;
     }
 
-    if (body) notifications.push({ title: t.name, body, tag: t.id, url: appUrl });
+    if (body) notifications.push({ title: t.name, body, tag: t.id, url: isPoolTask(t) ? `${appUrl}#piscine` : appUrl });
     if (Object.keys(st).length) keep[key] = st;
   }
   return { notifications, state: keep };

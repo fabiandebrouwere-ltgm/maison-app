@@ -1,11 +1,12 @@
 // Onglet Piscine : température de l'eau (estimée ou mesurée), équipement, programme d'entretien,
 // alertes météo et prévisions.
 import { useState } from 'preact/hooks';
-import { daysBetween, formatFr, shiftDays } from '../../core/dates.ts';
+import { daysBetween, formatFr, longDate, shiftDays } from '../../core/dates.ts';
 import { evaluatePool, LEVEL_LABEL, PUMP_LABEL, UV_LABEL, type Level, type PoolStatus, type PoolTask, type WaterPoint } from '../../core/pool.ts';
-import type { PumpMode, UvMode } from '../../core/types.ts';
+import { frequencyLabel, isMonthly, isPoolTask, leadDaysOf, statusOf } from '../../core/tasks.ts';
+import type { MonthlyTask, PumpMode, UvMode } from '../../core/types.ts';
 import { completePoolTask, recordReading, refreshWeather, setEquipment } from '../actions.ts';
-import { equipmentOpen, openPoolTaskId, pool, readingOpen, saving, today, weather } from '../state.ts';
+import { equipmentOpen, openPoolTaskId, openTaskId, pool, readingOpen, saving, tasks, today, weather } from '../state.ts';
 import { Disclosure, Frost, Sun, Wind } from './Icons.tsx';
 import { Segmented, Sheet } from './primitives.tsx';
 
@@ -13,6 +14,38 @@ const nf1 = new Intl.NumberFormat('fr-BE', { minimumFractionDigits: 1, maximumFr
 const nf0 = new Intl.NumberFormat('fr-BE', { maximumFractionDigits: 0 });
 
 export const poolStatus = (): PoolStatus | null => (pool.value ? evaluatePool(pool.value, weather.value, today.value) : null);
+
+/** Ligne de l'onglet Piscine : tâche du programme d'entretien, ou remplacement périodique (tasks.json). */
+type Row = PoolTask & { taskId?: string };
+
+/** Remplacements périodiques de la piscine (ex. lampe UV 75 W), au même format que le programme. */
+function replacementRows(): Row[] {
+  const doc = tasks.value;
+  const lead = leadDaysOf(doc);
+  return (doc?.tasks ?? []).filter((t): t is MonthlyTask => isMonthly(t) && isPoolTask(t)).map((t) => {
+    const s = statusOf(t, today.value, lead);
+    const level: Level = s.kind === 'late' ? 'urgent' : s.kind === 'soon' ? 'soon' : 'ok';
+    return {
+      id: `task-${t.id}`,
+      taskId: t.id,
+      name: t.name,
+      level,
+      ...(s.kind === 'soon' ? { inDays: s.days } : {}),
+      reason: s.kind === 'ok' ? `Prochain remplacement le ${longDate(t.due)} (${frequencyLabel(t).toLowerCase()}).` : `${s.text}.`,
+    };
+  });
+}
+
+/** Tout ce que l'onglet Piscine affiche, trié par urgence. */
+export function poolRows(): Row[] {
+  const rows: Row[] = [...(poolStatus()?.tasks ?? []), ...replacementRows()];
+  const rank: Record<Level, number> = { urgent: 3, soon: 2, possible: 1, ok: 0 };
+  return rows.sort((a, b) => rank[b.level] - rank[a.level] || (a.inDays ?? 9) - (b.inDays ?? 9));
+}
+
+const openRow = (t: Row) => {
+  if (t.taskId) openTaskId.value = t.taskId; else openPoolTaskId.value = t.id;
+};
 
 const chipText = (t: PoolTask) => {
   if (t.level === 'urgent') return 'Au plus vite';
@@ -97,15 +130,15 @@ function Equipment() {
   );
 }
 
-function TaskGroup({ level, tasks }: { level: Level; tasks: PoolTask[] }) {
-  if (!tasks.length) return null;
+function TaskGroup({ level, tasks: rows }: { level: Level; tasks: Row[] }) {
+  if (!rows.length) return null;
   return (
     <>
       <h2 class="section-header">{LEVEL_LABEL[level]}</h2>
       <ul class="group pool-tasks" data-level={level}>
-        {tasks.map((t) => (
+        {rows.map((t) => (
           <li class="row" key={t.id} data-task={t.id}>
-            <button class="row-link" onClick={() => { openPoolTaskId.value = t.id; }} disabled={saving.value.has(`pool-${t.id}`)}>
+            <button class="row-link" onClick={() => openRow(t)} disabled={saving.value.has(t.taskId ?? `pool-${t.id}`)}>
               <span class={`level-dot ${t.level}`} aria-hidden="true" />
               <span class="row-main">
                 <span class="row-title">{t.name}</span>
@@ -176,8 +209,9 @@ export function PiscineView() {
     );
   }
   const status = poolStatus()!;
-  const groups = (['urgent', 'soon', 'possible'] as Level[]).map((l) => [l, status.tasks.filter((t) => t.level === l)] as const);
-  const ok = status.tasks.filter((t) => t.level === 'ok');
+  const rows = poolRows();
+  const groups = (['urgent', 'soon', 'possible'] as Level[]).map((l) => [l, rows.filter((t) => t.level === l)] as const);
+  const ok = rows.filter((t) => t.level === 'ok');
   const w = weather.value;
   const fetched = w?.fetchedAt ? new Date(w.fetchedAt) : null;
   const stale = !fetched || Date.now() - fetched.getTime() > 36 * 3600_000;
@@ -193,11 +227,20 @@ export function PiscineView() {
         <details class="ok-tasks" id="ok-tasks">
           <summary>Rien à faire ({ok.length})</summary>
           <ul class="group">
-            {ok.map((t) => (
-              <li class="row static" key={t.id} data-task={t.id}>
-                <span class="row-main"><span class="row-title">{t.name}</span><span class="row-sub">{t.reason}</span></span>
-              </li>
-            ))}
+            {ok.map((t) => (t.taskId
+              ? (
+                <li class="row" key={t.id} data-task={t.id}>
+                  <button class="row-link" onClick={() => openRow(t)}>
+                    <span class="row-main"><span class="row-title">{t.name}</span><span class="row-sub">{t.reason}</span></span>
+                    <Disclosure />
+                  </button>
+                </li>
+              )
+              : (
+                <li class="row static" key={t.id} data-task={t.id}>
+                  <span class="row-main"><span class="row-title">{t.name}</span><span class="row-sub">{t.reason}</span></span>
+                </li>
+              )))}
           </ul>
         </details>
       )}

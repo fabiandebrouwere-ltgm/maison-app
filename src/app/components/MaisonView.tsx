@@ -1,7 +1,7 @@
 // Onglet Maison : invitation aux notifications, prochaine échéance, liste des tâches.
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { longDate } from '../../core/dates.ts';
-import { isMonthly, leadDaysOf, relativeDuration, remainingFraction, statusOf } from '../../core/tasks.ts';
+import { isMonthly, isPoolTask, leadDaysOf, relativeDuration, remainingFraction, statusOf } from '../../core/tasks.ts';
 import type { MonthlyTask } from '../../core/types.ts';
 import { enableNotifications } from '../actions.ts';
 import { listMoveTick, notif, openTaskId, saving, tasks, today } from '../state.ts';
@@ -123,7 +123,8 @@ function TaskList({ items }: { items: MonthlyTask[] }) {
 
 export function MaisonView() {
   const doc = tasks.value;
-  const items = (doc?.tasks ?? []).filter(isMonthly).sort((a, b) => a.due.localeCompare(b.due));
+  // Les tâches de la piscine vivent dans l'onglet Piscine.
+  const items = (doc?.tasks ?? []).filter((t) => isMonthly(t) && !isPoolTask(t)).sort((a, b) => a.due.localeCompare(b.due)) as MonthlyTask[];
   const [first, ...rest] = items;
   return (
     <section class="view" id="view-maison">
