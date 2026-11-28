@@ -1,5 +1,5 @@
 // Service worker : fonctionnement hors ligne + réception des notifications.
-const CACHE = 'maison-v1';
+const CACHE = 'maison-v2';
 const SHELL = [
   './',
   'index.html',

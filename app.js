@@ -12,14 +12,15 @@
   };
 
   let token = store.get('maison.token');
-  let tasks = null;
-  let lead = 14;
+  let doc = null; // contenu de tasks.json
   let vapidKey = store.get('maison.vapid');
+  let current = null; // tâche ouverte dans la feuille
 
   // ---------- dates 'YYYY-MM-DD' ----------
   const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: C.timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   const toUtc = (iso) => { const [y, m, d] = iso.split('-').map(Number); return Date.UTC(y, m - 1, d); };
   const daysBetween = (a, b) => Math.round((toUtc(b) - toUtc(a)) / 86400000);
+  const shiftDays = (iso, n) => new Date(toUtc(iso) + n * 86400000).toISOString().slice(0, 10);
   const addMonths = (iso, months) => {
     const [y, m, d] = iso.split('-').map(Number);
     const t = new Date(Date.UTC(y, m - 1 + months, 1));
@@ -27,8 +28,28 @@
     t.setUTCDate(Math.min(d, last));
     return t.toISOString().slice(0, 10);
   };
-  const fr = (iso) => { const [y, m, d] = iso.split('-'); return `${d}/${m}/${y}`; };
-  const plural = (n, w) => `${n} ${w}${n > 1 ? 's' : ''}`;
+  const firstOf = (txt) => txt.replace(/^1 /, '1er ');
+  const longDate = (iso) => firstOf(new Intl.DateTimeFormat('fr-BE', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(toUtc(iso))));
+  const shortDate = (iso) => firstOf(new Intl.DateTimeFormat('fr-BE', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(toUtc(iso))));
+  const plural = (n, w, p) => `${n} ${n > 1 ? (p || w + 's') : w}`;
+  const every = (m) => (m % 12 === 0 ? (m === 12 ? 'Tous les ans' : `Tous les ${m / 12} ans`) : `Tous les ${m} mois`);
+
+  // ---------- catégories : icône et teinte ----------
+  const ICONS = {
+    drop: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2.8c-.3 0-.6.1-.8.4C8.5 6.6 5.5 10.6 5.5 14a6.5 6.5 0 0 0 13 0c0-3.4-3-7.4-5.7-10.8-.2-.3-.5-.4-.8-.4Z"/></svg>',
+    waves: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M3 8.5c1.5 0 1.5-1.4 3-1.4s1.5 1.4 3 1.4 1.5-1.4 3-1.4 1.5 1.4 3 1.4 1.5-1.4 3-1.4 1.5 1.4 3 1.4M3 13c1.5 0 1.5-1.4 3-1.4S7.5 13 9 13s1.5-1.4 3-1.4 1.5 1.4 3 1.4 1.5-1.4 3-1.4S19.5 13 21 13M3 17.5c1.5 0 1.5-1.4 3-1.4s1.5 1.4 3 1.4 1.5-1.4 3-1.4 1.5 1.4 3 1.4 1.5-1.4 3-1.4 1.5 1.4 3 1.4"/></svg>',
+    shoe: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3.6 7.2c.4-.2.9-.1 1.2.2l1.9 1.8 2.2-1.4c.7-.4 1.6-.2 2 .5l2.1 3.2 4.6 1c1.5.3 2.4 1.6 2.4 3V17H2.5v-8c0-.8.4-1.5 1.1-1.8ZM2.5 18.2h19v.6c0 .6-.5 1.2-1.2 1.2H3.7c-.7 0-1.2-.6-1.2-1.2v-.6Z"/></svg>',
+    key: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="8.5" cy="8.5" r="4.6"/><path d="M11.8 11.8 20.2 20.2M16.3 16.3l2.1-2.1M18.6 18.6l1.6-1.6"/></g></svg>',
+    check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="m5.5 12.5 4.2 4.2 8.8-9.4"/></svg>',
+  };
+  const CATEGORIES = {
+    'eau de pluie': { icon: 'drop', tint: '#1f7ae0' },
+    piscine: { icon: 'waves', tint: '#14998f' },
+    sport: { icon: 'shoe', tint: '#f0651f' },
+    app: { icon: 'key', tint: '#8a63d2' },
+  };
+  const catOf = (t) => CATEGORIES[(t.category || '').toLowerCase()] || { icon: 'check', tint: '#8e8e93' };
+  const tileHtml = (t) => { const c = catOf(t); return `<span class="tile" style="--tile:${c.tint}">${ICONS[c.icon]}</span>`; };
 
   // ---------- GitHub ----------
   const utf8ToB64 = (s) => { let bin = ''; new TextEncoder().encode(s).forEach((b) => { bin += String.fromCharCode(b); }); return btoa(bin); };
@@ -65,127 +86,219 @@
         if (e.status !== 409 && e.status !== 422) throw e;
       }
     }
-    throw new Error('Le fichier change trop souvent, réessaie.');
-  }
-
-  // ---------- messages ----------
-  function say(text, isError = false) {
-    const m = $('msg');
-    m.textContent = text || '';
-    m.className = isError ? 'error' : '';
+    throw new Error('Le fichier a changé pendant l\'enregistrement. Réessaie.');
   }
   function explain(e) {
-    if (e.status === 401) return 'Jeton refusé ou expiré : Réglages → Changer de jeton.';
+    if (e.status === 401) return 'Jeton refusé ou expiré. Reconnecte-toi depuis les réglages.';
     if (e.status === 403) return "Le jeton n'a pas les droits nécessaires.";
-    if (e.status === 404) return 'Repo introuvable avec ce jeton (vérifie qu\'il donne accès à maison-app-private).';
-    if (!navigator.onLine || e instanceof TypeError) return 'Hors ligne : affichage de la dernière version connue.';
+    if (e.status === 404) return "Repo introuvable avec ce jeton : vérifie qu'il donne accès à maison-app-private.";
+    if (!navigator.onLine || e instanceof TypeError) return 'Hors ligne. Les données affichées sont les dernières connues.';
     return e.message;
   }
 
-  // ---------- affichage ----------
+  // ---------- toast ----------
+  let toastTimer = null;
+  function toast(text, { action, onAction, error = false, duration = 5000 } = {}) {
+    const el = $('toast');
+    const btn = $('toast-action');
+    $('toast-text').textContent = text;
+    el.classList.toggle('error', error);
+    btn.hidden = !action;
+    btn.textContent = action || '';
+    btn.onclick = action ? () => { hideToast(); onAction(); } : null;
+    el.hidden = false;
+    el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(hideToast, duration);
+  }
+  function hideToast() { $('toast').hidden = true; }
+
+  // ---------- rendu ----------
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const leadDays = () => doc?.reminders?.leadDays ?? 14;
 
   function statusOf(t, now) {
     const d = daysBetween(now, t.due);
-    if (d < 0) return { cls: 'late', label: `En retard de ${plural(-d, 'jour')}`, d };
-    if (d === 0) return { cls: 'late', label: "Aujourd'hui", d };
-    if (d <= lead) return { cls: 'soon', label: `Dans ${plural(d, 'jour')}`, d };
-    if (d < 60) return { cls: 'ok', label: `Dans ${plural(d, 'jour')}`, d };
-    return { cls: 'ok', label: `Dans ${Math.round(d / 30.4)} mois`, d };
+    if (d < 0) return { cls: 'late', text: `En retard de ${plural(-d, 'jour')}`, d };
+    if (d === 0) return { cls: 'late', text: "À faire aujourd'hui", d };
+    if (d <= leadDays()) return { cls: 'soon', text: `Dans ${plural(d, 'jour')}`, d };
+    return { cls: '', text: `Avant le ${shortDate(t.due)}`, d };
+  }
+  const relative = (d) => (d < 45 ? plural(d, 'jour') : d < 365 * 1.5 ? `${Math.round(d / 30.44)} mois` : plural(Math.round(d / 365.25), 'an'));
+
+  function ring(t, s, now) {
+    const start = t.lastDone || addMonths(t.due, -t.intervalMonths);
+    const span = Math.max(1, daysBetween(start, t.due));
+    // Comme un minuteur : l'arc se vide à l'approche de l'échéance ; en retard, cercle plein en rouge.
+    const remaining = s.d <= 0 ? 1 : Math.min(1, Math.max(0.02, s.d / span));
+    const r = 46; const circ = 2 * Math.PI * r;
+    const num = String(Math.abs(s.d));
+    const n = Math.abs(s.d);
+    const unit = s.d < 0 ? `${n > 1 ? 'jours' : 'jour'}<br>de retard` : s.d === 0 ? "aujourd'hui" : `${n > 1 ? 'jours' : 'jour'}<br>${n > 1 ? 'restants' : 'restant'}`;
+    return `
+      <div class="ring ${s.cls}" role="img" aria-label="${esc(s.text)}">
+        <svg viewBox="0 0 112 112"><circle class="track" cx="56" cy="56" r="${r}"/>
+          <circle class="bar" cx="56" cy="56" r="${r}" stroke-dasharray="${circ}" stroke-dashoffset="${circ}" data-offset="${circ * (1 - remaining)}"/></svg>
+        <div class="ring-label"><span class="ring-num">${num}</span><span class="ring-unit">${unit}</span></div>
+      </div>`;
   }
 
   function render() {
+    const hero = $('hero');
     const list = $('list');
-    if (!tasks) { list.innerHTML = ''; return; }
+    if (!doc) { hero.innerHTML = ''; list.innerHTML = ''; return; }
     const now = today();
-    const items = [...tasks].sort((a, b) => a.due.localeCompare(b.due)).map((t) => ({ t, s: statusOf(t, now) }));
-    const urgent = items.filter((x) => x.s.d <= lead);
-    const later = items.filter((x) => x.s.d > lead);
+    const items = [...(doc.tasks || [])].sort((a, b) => a.due.localeCompare(b.due)).map((t) => ({ t, s: statusOf(t, now) }));
 
-    const card = ({ t, s }) => `
-      <article class="task ${s.cls}" data-id="${esc(t.id)}">
-        <div class="row">
-          <div class="info">
-            <h3>${esc(t.name)}</h3>
-            <div class="meta">${esc(t.category || '')}${t.category ? ' · ' : ''}${fr(t.due)} · tous les ${esc(t.intervalMonths)} mois</div>
-            <div class="meta">${t.lastDone ? `Dernière fois le ${fr(t.lastDone)}` : 'Jamais enregistré'}</div>
-          </div>
-          <div class="side">
-            <span class="chip">${esc(s.label)}</span>
-            <button class="done-btn" data-action="open">Fait</button>
-          </div>
-        </div>
-        <div class="confirm" hidden>
-          <label>Fait le <input type="date" value="${now}" max="${now}"></label>
-          <button class="primary" data-action="confirm">Confirmer</button>
-          <button data-action="cancel">Annuler</button>
-        </div>
-      </article>`;
+    if (!items.length) {
+      hero.innerHTML = '<p class="empty">Aucune tâche pour l\'instant. Demande à Claude d\'en ajouter une.</p>';
+      list.innerHTML = '';
+      $('upcoming-header').hidden = true;
+      return;
+    }
 
-    list.innerHTML =
-      (urgent.length ? `<div class="group-title">À faire</div>${urgent.map(card).join('')}` : '') +
-      (later.length ? `<div class="group-title">Plus tard</div>${later.map(card).join('')}` : '') +
-      (items.length ? '' : '<p class="empty">Aucune tâche.</p>');
+    const [first, ...rest] = items;
+    const { t, s } = first;
+    hero.innerHTML = `
+      <div class="hero-top">
+        ${ring(t, s, now)}
+        <div>
+          <p class="hero-kicker">${tileHtml(t)}<span>${esc(t.category || 'Prochaine échéance')}</span></p>
+          <h2 class="hero-name">${esc(t.name)}</h2>
+          <p class="hero-when ${s.cls}">${s.cls ? esc(s.text) : `Avant le ${esc(longDate(t.due))}`}</p>
+        </div>
+      </div>
+      <button class="btn btn-primary btn-block" data-open="${esc(t.id)}">Marquer comme fait</button>`;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const bar = hero.querySelector('.bar');
+      if (bar) bar.style.strokeDashoffset = bar.dataset.offset;
+    }));
+
+    $('upcoming-header').hidden = rest.length === 0;
+    list.innerHTML = rest.map(({ t: x, s: st }) => `
+      <li class="row">
+        <button class="row-link" data-open="${esc(x.id)}">
+          ${tileHtml(x)}
+          <span class="row-main">
+            <span class="row-title">${esc(x.name)}</span>
+            <span class="row-sub ${st.cls}">${esc(st.text)}</span>
+          </span>
+          ${st.cls ? '' : `<span class="row-value">${relative(st.d)}</span>`}
+          <svg class="chevron" width="8" height="14" viewBox="0 0 8 14" aria-hidden="true"><path d="m1 1 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </li>`).join('');
 
     const late = items.filter((x) => x.s.d <= 0).length;
-    if ('setAppBadge' in navigator) {
-      (late ? navigator.setAppBadge(late) : navigator.clearAppBadge()).catch(() => {});
-    }
+    if ('setAppBadge' in navigator) (late ? navigator.setAppBadge(late) : navigator.clearAppBadge()).catch(() => {});
+  }
+
+  function setStatus(text, isError = false) {
+    const el = $('status');
+    el.textContent = text;
+    el.classList.toggle('error', isError);
   }
 
   async function load() {
-    const btn = $('refresh');
-    btn.classList.add('spin');
     try {
       const { data } = await readJson(C.tasksPath);
       if (!data) throw Object.assign(new Error('tasks.json introuvable'), { status: 404 });
-      tasks = data.tasks || [];
-      lead = data.reminders?.leadDays ?? 14;
-      store.set('maison.cache', JSON.stringify(data));
-      $('updated').textContent = `Données à jour : ${new Date().toLocaleString('fr-BE')}`;
-      say('');
+      doc = data;
+      store.set('maison.cache', JSON.stringify(doc));
+      const time = new Intl.DateTimeFormat('fr-BE', { hour: '2-digit', minute: '2-digit' }).format(new Date());
+      setStatus(`Mis à jour à ${time}`);
+      $('updated').textContent = `Données lues à ${time}.`;
     } catch (e) {
-      const cached = store.get('maison.cache');
-      if (cached) { const d = JSON.parse(cached); tasks = d.tasks; lead = d.reminders?.leadDays ?? 14; }
-      say(explain(e), true);
-      if (e.status === 401) showSetup();
-    } finally {
-      btn.classList.remove('spin');
-      render();
+      setStatus(explain(e), true);
+      if (e.status === 401) { signOut(); $('setup-error').textContent = explain(e); }
     }
-  }
-
-  async function markDone(id, date) {
-    let doneTask = null;
-    const next = await updateJson(C.tasksPath, (data) => {
-      const t = data.tasks.find((x) => x.id === id);
-      if (!t) throw new Error('Tâche introuvable');
-      t.lastDone = date;
-      t.due = addMonths(date, t.intervalMonths);
-      doneTask = t;
-      return data;
-    }, `App : ${id} fait le ${date}`);
-    tasks = next.tasks;
-    store.set('maison.cache', JSON.stringify(next));
     render();
-    say(`« ${doneTask.name} » enregistré. Prochaine fois : ${fr(doneTask.due)}.`);
   }
 
-  $('list').addEventListener('click', async (ev) => {
-    const btn = ev.target.closest('button[data-action]');
-    if (!btn) return;
-    const card = btn.closest('.task');
-    const confirm = card.querySelector('.confirm');
-    const action = btn.dataset.action;
-    if (action === 'open') { confirm.hidden = false; btn.hidden = true; return; }
-    if (action === 'cancel') { confirm.hidden = true; card.querySelector('[data-action=open]').hidden = false; return; }
-    if (action === 'confirm') {
-      const date = confirm.querySelector('input').value || today();
-      if (date > today()) { say('La date ne peut pas être dans le futur.', true); return; }
-      btn.disabled = true;
-      say('Enregistrement…');
-      try { await markDone(card.dataset.id, date); } catch (e) { say(explain(e), true); btn.disabled = false; }
+  // ---------- feuille « marquer comme fait » ----------
+  const sheet = $('task-sheet');
+  const otherDate = $('other-date');
+
+  function openTask(id) {
+    const t = doc.tasks.find((x) => x.id === id);
+    if (!t) return;
+    current = t;
+    const c = catOf(t);
+    const tile = $('sheet-tile');
+    tile.style.setProperty('--tile', c.tint);
+    tile.innerHTML = ICONS[c.icon];
+    $('sheet-title').textContent = t.name;
+    $('sheet-sub').textContent = statusOf(t, today()).text;
+    $('sheet-facts').innerHTML = `
+      <div><dt>Échéance</dt><dd>${esc(longDate(t.due))}</dd></div>
+      <div><dt>Dernière fois</dt><dd>${t.lastDone ? esc(longDate(t.lastDone)) : 'Jamais'}</dd></div>
+      <div><dt>Fréquence</dt><dd>${esc(every(t.intervalMonths))}</dd></div>`;
+    sheet.querySelector('input[value=today]').checked = true;
+    otherDate.hidden = true;
+    otherDate.max = today();
+    otherDate.value = today();
+    $('sheet-done').disabled = false;
+    sheet.returnValue = '';
+    sheet.showModal();
+  }
+
+  sheet.addEventListener('change', (e) => {
+    if (e.target.name === 'when') otherDate.hidden = e.target.value !== 'other';
+  });
+  // Toucher le fond ferme la feuille.
+  sheet.addEventListener('click', (e) => { if (e.target === sheet) sheet.close('cancel'); });
+  $('settings-sheet').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
+
+  sheet.addEventListener('close', () => {
+    if (sheet.returnValue !== 'done' || !current) return;
+    const when = sheet.querySelector('input[name=when]:checked').value;
+    const date = when === 'today' ? today() : when === 'yesterday' ? shiftDays(today(), -1) : (otherDate.value || today());
+    if (date > today()) { toast('La date ne peut pas être dans le futur.', { error: true }); return; }
+    markDone(current, date);
+  });
+
+  async function markDone(task, date) {
+    const id = task.id;
+    const before = { lastDone: task.lastDone, due: task.due };
+    // Mise à jour immédiate à l'écran, puis enregistrement.
+    task.lastDone = date;
+    task.due = addMonths(date, task.intervalMonths);
+    const next = task.due;
+    render();
+    try {
+      doc = await updateJson(C.tasksPath, (data) => {
+        const t = data.tasks.find((x) => x.id === id);
+        if (!t) throw new Error('Tâche introuvable');
+        t.lastDone = date; t.due = next;
+        return data;
+      }, `App : ${id} fait le ${date}`);
+      store.set('maison.cache', JSON.stringify(doc));
+      render();
+      toast(`${task.name} : fait. Prochaine fois le ${shortDate(next)}.`, { action: 'Annuler', onAction: () => undo(id, task.name, before), duration: 6000 });
+    } catch (e) {
+      Object.assign(doc.tasks.find((x) => x.id === id) || {}, before);
+      render();
+      toast(`Pas enregistré. ${explain(e)}`, { error: true, duration: 7000 });
     }
+  }
+
+  async function undo(id, name, before) {
+    try {
+      doc = await updateJson(C.tasksPath, (data) => {
+        const t = data.tasks.find((x) => x.id === id);
+        if (t) Object.assign(t, before);
+        return data;
+      }, `App : annulation pour ${id}`);
+      store.set('maison.cache', JSON.stringify(doc));
+      render();
+      toast(`${name} : annulé.`);
+    } catch (e) {
+      toast(`Annulation impossible. ${explain(e)}`, { error: true });
+    }
+  }
+
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-open]');
+    if (b) openTask(b.dataset.open);
   });
 
   // ---------- notifications ----------
@@ -212,40 +325,52 @@
     } catch { /* hors ligne : on garde la clé connue */ }
   }
 
-  async function refreshNotifStatus() {
-    const status = $('notif-status');
-    const enable = $('enable-notif');
-    if (!pushSupported) {
-      status.textContent = isIOS && !standalone
-        ? "Notifications disponibles une fois l'app installée sur l'écran d'accueil."
-        : 'Ce navigateur ne gère pas les notifications push.';
-      enable.disabled = true;
-      return;
-    }
+  async function notifState() {
+    if (!pushSupported) return isIOS && !standalone ? 'install' : 'unsupported';
+    if (Notification.permission === 'denied') return 'denied';
     const reg = await navigator.serviceWorker.ready;
     const sub = await reg.pushManager.getSubscription();
-    if (Notification.permission === 'denied') {
-      status.textContent = "Notifications refusées : réactive-les dans Réglages iOS → Notifications → Maison.";
-      enable.disabled = true;
-    } else if (sub && Notification.permission === 'granted') {
-      status.textContent = 'Notifications activées sur cet appareil.';
-      enable.textContent = 'Réenregistrer cet appareil';
-      enable.disabled = false;
+    return sub && Notification.permission === 'granted' ? 'on' : 'off';
+  }
+
+  async function refreshNotifUi() {
+    const st = await notifState();
+    const labels = { on: 'Activées', off: 'Désactivées', denied: 'Refusées', install: 'Indisponibles', unsupported: 'Indisponibles' };
+    const help = {
+      on: 'Tu reçois un rappel 14 jours avant chaque échéance, le jour même, puis tous les 3 jours en cas de retard.',
+      off: 'Active-les pour recevoir les rappels sur cet appareil.',
+      denied: 'Réactive-les dans Réglages iOS → Notifications → Maison.',
+      install: "Ajoute d'abord l'app à l'écran d'accueil : Partager → Sur l'écran d'accueil.",
+      unsupported: 'Ce navigateur ne gère pas les notifications push.',
+    };
+    $('notif-state').textContent = labels[st];
+    $('notif-help').textContent = help[st];
+    const enable = $('enable-notif');
+    enable.disabled = st === 'denied' || st === 'install' || st === 'unsupported';
+    enable.textContent = st === 'on' ? 'Réenregistrer cet appareil' : 'Activer les notifications';
+
+    // Invitation contextuelle sur l'écran principal.
+    const prompt = $('prompt');
+    if (st === 'install') {
+      prompt.innerHTML = "<p><strong>Installe l'app pour les rappels</strong>Partager → Sur l'écran d'accueil, puis ouvre Maison depuis son icône.</p>";
+      prompt.hidden = false;
+    } else if (st === 'off') {
+      prompt.innerHTML = '<p><strong>Active les rappels</strong>Un rappel 14 jours avant chaque échéance.</p><button class="btn btn-tinted" data-enable>Activer</button>';
+      prompt.hidden = false;
     } else {
-      status.textContent = 'Notifications pas encore activées sur cet appareil.';
-      enable.disabled = false;
+      prompt.hidden = true;
     }
   }
 
-  $('enable-notif').addEventListener('click', async () => {
+  async function enableNotifications() {
     if (!pushSupported) return;
-    // Demande d'autorisation en premier, pendant le geste de l'utilisateur (exigence iOS).
+    // La demande d'autorisation doit partir pendant le geste de l'utilisateur (exigence iOS).
     const perm = await Notification.requestPermission();
-    if (perm !== 'granted') { say('Autorisation refusée.', true); refreshNotifStatus(); return; }
+    if (perm !== 'granted') { toast('Notifications refusées.', { error: true }); refreshNotifUi(); return; }
     try {
       if (!vapidKey) await fetchVapid();
       if (!vapidKey) {
-        say("Clé de notification absente : lance d'abord le workflow « Rappels maison » dans le repo privé.", true);
+        toast('Clé de notification absente : lance une fois le workflow « Rappels maison » sur GitHub.', { error: true, duration: 8000 });
         return;
       }
       const reg = await navigator.serviceWorker.ready;
@@ -254,47 +379,55 @@
       if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToUint8(vapidKey) });
       const json = sub.toJSON();
       const device = isIOS ? 'iPhone' : (navigator.userAgentData?.platform || 'navigateur');
-      say('Enregistrement de cet appareil…');
       await updateJson(C.subsPath, (list) => {
         const arr = Array.isArray(list) ? list.filter((s) => s.endpoint !== json.endpoint) : [];
         arr.push({ endpoint: json.endpoint, keys: json.keys, device, addedAt: today() });
         return arr;
       }, `App : abonnement aux notifications (${device})`);
-      say('Notifications activées.');
+      toast('Rappels activés sur cet appareil.');
     } catch (e) {
-      say(explain(e), true);
+      toast(`Activation impossible. ${explain(e)}`, { error: true });
     }
-    refreshNotifStatus();
-  });
+    refreshNotifUi();
+  }
+  document.addEventListener('click', (e) => { if (e.target.closest('[data-enable]')) enableNotifications(); });
+  $('enable-notif').addEventListener('click', enableNotifications);
 
   $('test-notif').addEventListener('click', async () => {
-    say('Demande de test envoyée…');
     try {
       await gh(`/actions/workflows/${C.workflow}/dispatches`, { method: 'POST', body: JSON.stringify({ ref: C.branch, inputs: { test: 'true' } }) });
-      say('Test lancé : la notification arrive en général en moins de 2 minutes.');
+      toast('Test envoyé. La notification arrive en général en moins de 2 minutes.');
     } catch (e) {
-      if (e.status === 403 || e.status === 404) {
-        say("Le jeton n'a pas le droit « Actions : écriture ». Lance le test depuis GitHub : Actions → Rappels maison → Run workflow (cocher test).", true);
-      } else say(explain(e), true);
+      toast(e.status === 403 || e.status === 404
+        ? "Le jeton n'a pas le droit Actions. Lance le test depuis GitHub : Actions → Rappels maison."
+        : explain(e), { error: true, duration: 8000 });
     }
   });
 
-  // ---------- jeton ----------
-  function showSetup() {
+  // ---------- réglages ----------
+  $('open-settings').addEventListener('click', () => { refreshNotifUi(); $('settings-sheet').showModal(); });
+  $('refresh').addEventListener('click', async () => { $('settings-sheet').close(); await load(); toast('Données actualisées.'); });
+  $('change-token').addEventListener('click', () => { $('settings-sheet').close(); signOut(); });
+
+  // ---------- connexion ----------
+  function signOut() {
+    store.del('maison.token');
+    token = null; doc = null;
+    $('app').hidden = true;
     $('setup').hidden = false;
-    $('settings').hidden = true;
-    $('list').innerHTML = '';
   }
   function showApp() {
     $('setup').hidden = true;
-    $('settings').hidden = false;
+    $('app').hidden = false;
   }
 
   $('setup-form').addEventListener('submit', async (ev) => {
     ev.preventDefault();
+    const btn = ev.submitter || ev.target.querySelector('button');
     token = $('token').value.trim();
     if (!token) return;
-    say('Vérification du jeton…');
+    btn.disabled = true;
+    $('setup-error').textContent = '';
     try {
       await gh(`/contents/${C.tasksPath}?ref=${C.branch}`);
       store.set('maison.token', token);
@@ -302,36 +435,35 @@
       showApp();
       await load();
       fetchVapid();
-      refreshNotifStatus();
+      refreshNotifUi();
     } catch (e) {
       token = null;
-      say(e.status === 401 ? 'Jeton refusé : vérifie-le et réessaie.' : explain(e), true);
+      $('setup-error').textContent = e.status === 401 ? 'Jeton refusé : vérifie-le et réessaie.' : explain(e);
+    } finally {
+      btn.disabled = false;
     }
   });
 
-  $('change-token').addEventListener('click', () => {
-    store.del('maison.token');
-    token = null;
-    tasks = null;
-    say('');
-    showSetup();
-  });
+  // ---------- barre compacte au défilement ----------
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(([entry]) => {
+      $('navbar').classList.toggle('show', !entry.isIntersecting);
+    }, { rootMargin: '-44px 0px 0px 0px' }).observe($('title-row'));
+  }
 
-  $('refresh').addEventListener('click', () => { if (token) load(); });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && token) load(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && token) { load(); refreshNotifUi(); } });
 
   // ---------- démarrage ----------
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
-  if (isIOS && !standalone) $('install-hint').hidden = false;
 
   if (!token) {
-    showSetup();
+    signOut();
   } else {
     showApp();
     const cached = store.get('maison.cache');
-    if (cached) { const d = JSON.parse(cached); tasks = d.tasks; lead = d.reminders?.leadDays ?? 14; render(); }
+    if (cached) { try { doc = JSON.parse(cached); render(); } catch { /* cache illisible */ } }
     load();
     fetchVapid();
-    refreshNotifStatus();
+    refreshNotifUi();
   }
 })();
