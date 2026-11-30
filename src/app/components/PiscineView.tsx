@@ -2,19 +2,18 @@
 // alertes météo et prévisions.
 import { useState } from 'preact/hooks';
 import { daysBetween, formatFr, longDate, shiftDays } from '../../core/dates.ts';
-import { evaluatePool, LEVEL_LABEL, PUMP_LABEL, UV_LABEL, type Level, type PoolStatus, type PoolTask, type WaterPoint } from '../../core/pool.ts';
+import { LEVEL_LABEL, PUMP_LABEL, UV_LABEL, type Level, type PoolStatus, type PoolTask, type WaterPoint } from '../../core/pool.ts';
 import { frequencyLabel, isMonthly, isPoolTask, leadDaysOf, statusOf } from '../../core/tasks.ts';
 import type { MonthlyTask, PumpMode, UvMode } from '../../core/types.ts';
 import { addPoolOperation, completePoolTask, recordReading, refreshWeather, setEquipment } from '../actions.ts';
 import { formatMinutes, POOL_OPERATION_LABELS, QUICK_DURATIONS, timeStats } from '../../core/poolTime.ts';
-import { equipmentOpen, openPoolTaskId, openTaskId, operationOpen, pool, poolPeriod, readingOpen, saving, statsSection, tab, tasks, today, weather } from '../state.ts';
+import { equipmentOpen, openPoolTaskId, openTaskId, operationOpen, pool, poolPeriod, poolStatus, readingOpen, saving, statsSection, tab, tasks, today, weather } from '../state.ts';
 import { Disclosure, Frost, Sun, Wind } from './Icons.tsx';
 import { DurationPicker, Segmented, Sheet } from './primitives.tsx';
 
 const nf1 = new Intl.NumberFormat('fr-BE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const nf0 = new Intl.NumberFormat('fr-BE', { maximumFractionDigits: 0 });
 
-export const poolStatus = (): PoolStatus | null => (pool.value ? evaluatePool(pool.value, weather.value, today.value) : null);
 
 /** Ligne de l'onglet Piscine : tâche du programme d'entretien, ou remplacement périodique (tasks.json). */
 type Row = PoolTask & { taskId?: string };
@@ -39,7 +38,7 @@ function replacementRows(): Row[] {
 
 /** Tout ce que l'onglet Piscine affiche, trié par urgence. */
 export function poolRows(): Row[] {
-  const rows: Row[] = [...(poolStatus()?.tasks ?? []), ...replacementRows()];
+  const rows: Row[] = [...(poolStatus.value?.tasks ?? []), ...replacementRows()];
   const rank: Record<Level, number> = { urgent: 3, soon: 2, possible: 1, ok: 0 };
   return rows.sort((a, b) => rank[b.level] - rank[a.level] || (a.inDays ?? 9) - (b.inDays ?? 9));
 }
@@ -227,7 +226,7 @@ export function PiscineView() {
       </section>
     );
   }
-  const status = poolStatus()!;
+  const status = poolStatus.value!;
   const rows = poolRows();
   const groups = (['urgent', 'soon', 'possible'] as Level[]).map((l) => [l, rows.filter((t) => t.level === l)] as const);
   const ok = rows.filter((t) => t.level === 'ok');
@@ -276,7 +275,7 @@ export function PiscineView() {
 
 export function PoolTaskSheet() {
   const id = openPoolTaskId.value;
-  const status = pool.value ? poolStatus() : null;
+  const status = poolStatus.value;
   const task = status?.tasks.find((t) => t.id === id) ?? null;
   const [shown, setShown] = useState<PoolTask | null>(task);
   const [when, setWhen] = useState<'today' | 'yesterday'>('today');

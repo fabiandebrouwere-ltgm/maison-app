@@ -1,14 +1,16 @@
 // État de l'app (signaux Preact) : une seule source de vérité, lue par les composants.
 import { computed, signal } from '@preact/signals';
+import { badgeCount } from '../core/badge.ts';
 import { CONFIG } from '../core/config.ts';
 import { todayIn } from '../core/dates.ts';
+import type { LinkTarget, Tab } from '../core/links.ts';
 import { emptyMeals, type Period } from '../core/meals.ts';
+import { evaluatePool } from '../core/pool.ts';
 import type { ISODate, MealsDoc, PoolDoc, PushSubscriptionRecord, TasksDoc, WeatherDoc } from '../core/types.ts';
 import { parseMealsDoc, parsePoolDoc, parseTasksDoc, parseWeatherDoc } from '../core/validate.ts';
 import { GitHubClient } from './services/github.ts';
 import { KEYS, storage } from './services/storage.ts';
 import type { NotifState } from './services/push.ts';
-import type { LinkTarget, Tab } from '../core/links.ts';
 
 export { TABS, type Tab } from '../core/links.ts';
 export const TAB_TITLES: Record<Tab, string> = { maison: 'Maison', piscine: 'Piscine', repas: 'Repas', stats: 'Statistiques' };
@@ -26,6 +28,11 @@ export const pool = signal<PoolDoc | null>(storage.getJson(KEYS.pool, parsePoolD
 export const weather = signal<WeatherDoc | null>(storage.getJson(KEYS.weather, parseWeatherDoc));
 export const vapidKey = signal<string | null>(storage.get(KEYS.vapid));
 export const notif = signal<NotifState | null>(null);
+
+/** Programme d'entretien de la piscine du jour (recalculé quand les données, la météo ou la date changent). */
+export const poolStatus = computed(() => (pool.value ? evaluatePool(pool.value, weather.value, today.value) : null));
+/** Pastille de l'icône : même calcul que le script des rappels. */
+export const appBadge = computed(() => badgeCount(tasks.value, poolStatus.value?.tasks ?? [], today.value));
 
 /** Tâches en cours d'enregistrement : on ne peut pas les recocher avant la fin. */
 export const saving = signal<ReadonlySet<string>>(new Set());

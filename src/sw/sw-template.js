@@ -60,7 +60,7 @@ self.addEventListener('push', (event) => {
   const n = d.appBadge;
   const nav = self.navigator;
   const badge = Number.isInteger(n) && n >= 0 && nav && 'setAppBadge' in nav
-    ? (n > 0 ? nav.setAppBadge(n) : nav.clearAppBadge()).catch(() => {})
+    ? Promise.resolve().then(() => (n > 0 ? nav.setAppBadge(n) : nav.clearAppBadge())).catch(() => {})
     : Promise.resolve();
   event.waitUntil(Promise.all([shown, badge]));
 });

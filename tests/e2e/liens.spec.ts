@@ -42,3 +42,41 @@ test.describe('liens des notifications', () => {
     await expect(page.locator('#sheet-title')).toHaveText('Charbon actif');
   });
 });
+
+test.describe("pastille de l'icône", () => {
+  test('suit les tâches à faire : mise à l\'ouverture, retirée après « Fait », remise après Annuler', async ({ page, gh }) => {
+    void gh;
+    await page.addInitScript(() => {
+      const w = window as unknown as { badges: number[] };
+      w.badges = [];
+      Object.defineProperty(Notification, 'permission', { get: () => 'granted' });
+      Object.assign(navigator, {
+        setAppBadge: async (n: number) => { w.badges.push(n); },
+        clearAppBadge: async () => { w.badges.push(0); },
+      });
+      localStorage.setItem('maison.token', 'good');
+    });
+    const last = () => page.evaluate(() => (window as unknown as { badges: number[] }).badges.at(-1));
+    await page.goto('./#piscine');
+    // 28/11 : gel cette nuit → « Couper la pompe » au plus vite ; aucune autre tâche en retard.
+    await expect.poll(last).toBe(1);
+    await page.click('[data-task=pompe] .row-link');
+    await page.click('#pool-done');
+    await expect.poll(last).toBe(0);
+    await page.click('#toast-action');
+    await expect.poll(last).toBe(1);
+  });
+
+  test('sans autorisation des notifications : pastille jamais touchée', async ({ page, gh }) => {
+    void gh;
+    await page.addInitScript(() => {
+      const w = window as unknown as { badges: number[] };
+      w.badges = [];
+      Object.assign(navigator, { setAppBadge: async (n: number) => { w.badges.push(n); }, clearAppBadge: async () => { w.badges.push(0); } });
+      localStorage.setItem('maison.token', 'good');
+    });
+    await page.goto('./#piscine');
+    await expect(page.locator('[data-task=pompe]')).toBeVisible();
+    expect(await page.evaluate(() => (window as unknown as { badges: number[] }).badges)).toEqual([]);
+  });
+});
