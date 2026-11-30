@@ -33,7 +33,7 @@ export function Setup() {
       <form id="setup-form" class="setup-form" onSubmit={submit}>
         <label for="token" class="field-label">Jeton GitHub</label>
         <input
-          id="token" type="password" autoComplete="off" autoCapitalize="off" spellcheck={false}
+          id="token" type="password" enterKeyHint="go" autoComplete="off" autoCapitalize="off" spellcheck={false}
           placeholder="github_pat_…" required value={value} onInput={(e) => setValue(e.currentTarget.value)}
         />
         <button type="submit" class="btn btn-primary btn-block" disabled={busy}>{busy ? 'Vérification…' : 'Se connecter'}</button>

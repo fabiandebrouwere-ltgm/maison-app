@@ -5,11 +5,12 @@ import { daysBetween, formatFr, longDate, shiftDays } from '../../core/dates.ts'
 import { LEVEL_LABEL, PUMP_LABEL, UV_LABEL, type Level, type PoolStatus, type PoolTask, type WaterPoint } from '../../core/pool.ts';
 import { frequencyLabel, isMonthly, isPoolTask, leadDaysOf, statusOf } from '../../core/tasks.ts';
 import type { MonthlyTask, PumpMode, UvMode } from '../../core/types.ts';
-import { addPoolOperation, completePoolTask, recordReading, refreshWeather, setEquipment } from '../actions.ts';
+import { addPoolOperation, completePoolTask, markTaskDone, recordReading, refreshWeather, setEquipment } from '../actions.ts';
 import { formatMinutes, POOL_OPERATION_LABELS, QUICK_DURATIONS, timeStats } from '../../core/poolTime.ts';
 import { equipmentOpen, openPoolTaskId, openTaskId, operationOpen, pool, poolPeriod, poolStatus, readingOpen, saving, statsSection, tab, tasks, today, weather } from '../state.ts';
 import { Disclosure, Frost, Sun, Wind } from './Icons.tsx';
 import { DurationPicker, Segmented, Sheet } from './primitives.tsx';
+import { SwipeRow } from './Swipe.tsx';
 
 const nf1 = new Intl.NumberFormat('fr-BE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const nf0 = new Intl.NumberFormat('fr-BE', { maximumFractionDigits: 0 });
@@ -42,6 +43,15 @@ export function poolRows(): Row[] {
   const rank: Record<Level, number> = { urgent: 3, soon: 2, possible: 1, ok: 0 };
   return rows.sort((a, b) => rank[b.level] - rank[a.level] || (a.inDays ?? 9) - (b.inDays ?? 9));
 }
+
+/**
+ * Balayage « Fait » : aujourd'hui, sans durée (la feuille reste là pour l'hier ou le temps passé).
+ * Pas pour le relevé : il faut saisir la température.
+ */
+const swipeDone = (t: Row) => {
+  if (t.taskId) void markTaskDone(t.taskId, today.value);
+  else void completePoolTask(t, today.value);
+};
 
 const openRow = (t: Row) => {
   if (t.taskId) openTaskId.value = t.taskId; else openPoolTaskId.value = t.id;
@@ -155,7 +165,7 @@ function TaskGroup({ level, tasks: rows }: { level: Level; tasks: Row[] }) {
       <h2 class="section-header">{LEVEL_LABEL[level]}</h2>
       <ul class="group pool-tasks" data-level={level}>
         {rows.map((t) => (
-          <li class="row" key={t.id} data-task={t.id}>
+          <SwipeRow key={t.id} data-task={t.id} disabled={saving.value.has(t.taskId ?? `pool-${t.id}`)} onSwipe={t.id === 'releve' ? undefined : () => swipeDone(t)}>
             <button class="row-link" onClick={() => openRow(t)} disabled={saving.value.has(t.taskId ?? `pool-${t.id}`)}>
               <span class={`level-dot ${t.level}`} aria-hidden="true" />
               <span class="row-main">
@@ -164,7 +174,7 @@ function TaskGroup({ level, tasks: rows }: { level: Level; tasks: Row[] }) {
               </span>
               <span class={`level-chip ${t.level}`}>{chipText(t)}</span>
             </button>
-          </li>
+          </SwipeRow>
         ))}
       </ul>
     </>
@@ -332,7 +342,7 @@ export function ReadingSheet() {
         <form class="sheet-form" onSubmit={(e) => { e.preventDefault(); close(((e as SubmitEvent).submitter as HTMLButtonElement | null)?.value || 'cancel'); }}>
           <h2 id="reading-title" class="sheet-title center" {...drag}>Relevé au thermomètre</h2>
           <label class="field-label" for="reading-value">Température de l'eau (°C)</label>
-          <input id="reading-value" class="number-input" type="text" inputMode="decimal" autoComplete="off" placeholder="ex. 8,5"
+          <input id="reading-value" class="number-input" type="text" inputMode="decimal" enterKeyHint="done" autoComplete="off" placeholder="ex. 8,5"
             value={value} onInput={(e) => setValue(e.currentTarget.value)} />
           <Segmented name="reading-when" label="Date du relevé" value={when} options={[{ value: 'today', label: "Aujourd'hui" }, { value: 'yesterday', label: 'Hier' }]} onChange={setWhen} />
           <button type="submit" value="done" class="btn btn-primary btn-block" id="reading-save" disabled={!valid}>Enregistrer</button>
@@ -389,7 +399,7 @@ export function OperationSheet() {
         <form class="sheet-form" onSubmit={(e) => { e.preventDefault(); close(((e as SubmitEvent).submitter as HTMLButtonElement | null)?.value || 'cancel'); }}>
           <h2 id="operation-title" class="sheet-title center" {...drag}>Noter une opération</h2>
           <label class="field-label" for="operation-label">Opération</label>
-          <input id="operation-label" class="text-input" type="text" maxLength={80} autoComplete="off" placeholder="ex. Taille des plantes"
+          <input id="operation-label" class="text-input" type="text" maxLength={80} enterKeyHint="done" autoComplete="off" placeholder="ex. Taille des plantes"
             value={label} onInput={(e) => setLabel(e.currentTarget.value)} />
           <div class="duration-chips suggestions" role="group" aria-label="Suggestions">
             {known.map((k) => <button type="button" key={k} class="dchip" aria-pressed={label === k} onClick={() => setLabel(k)}>{k}</button>)}

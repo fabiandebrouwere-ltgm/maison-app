@@ -226,7 +226,7 @@ export function DurationPicker({ value, onChange, quick, label = 'Temps passé',
       </div>
       <label class="duration-custom">
         <span>Autre</span>
-        <input type="text" inputMode="numeric" class="duration-input" placeholder="min" aria-label={`${label} en minutes`}
+        <input type="text" inputMode="numeric" enterKeyHint="done" class="duration-input" placeholder="min" aria-label={`${label} en minutes`}
           value={custom ? String(value) : ''}
           onInput={(e) => {
             const n = Number.parseInt(e.currentTarget.value, 10);

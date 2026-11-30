@@ -1,8 +1,9 @@
-import { useEffect } from 'preact/hooks';
+import { useEffect, useRef } from 'preact/hooks';
 import { parseLink, type LinkTarget } from '../core/links.ts';
 import { flushMeals, load, refreshNotif } from './actions.ts';
+import { lastTab, rememberTab } from './navigation.ts';
 import { setBadge } from './services/push.ts';
-import { appBadge, loadStatus, openPoolTaskId, openTaskId, pendingLink, pool, poolStatus, refreshToday, selectedDay, tab, TAB_TITLES, tasks, today, token } from './state.ts';
+import { appBadge, loadStatus, openPoolTaskId, openTaskId, pendingLink, pool, poolStatus, refreshToday, selectedDay, tab, TAB_TITLES, tabDirection, tasks, today, token } from './state.ts';
 import { PullToRefresh, TabBar, TitleBar } from './components/Chrome.tsx';
 import { MaisonView } from './components/MaisonView.tsx';
 import { EquipmentSheet, OperationSheet, PiscineView, PoolTaskSheet, ReadingSheet } from './components/PiscineView.tsx';
@@ -11,6 +12,7 @@ import { Setup } from './components/Setup.tsx';
 import { SettingsSheet, TaskSheet } from './components/Sheets.tsx';
 import { StatsView } from './components/StatsView.tsx';
 import { Toast } from './components/Toast.tsx';
+import { useTabSwipe } from './components/Swipe.tsx';
 import { reducedMotion } from './components/primitives.tsx';
 
 /**
@@ -18,6 +20,7 @@ import { reducedMotion } from './components/primitives.tsx';
  * Retourne false si les données ne sont pas encore là (le lien sera réessayé après le chargement).
  */
 function openLink(link: LinkTarget): boolean {
+  tabDirection.value = 0;
   tab.value = link.tab;
   if (!link.open) return true;
   // L'adresse redevient #onglet : un nouveau toucher sur la même notification sera de nouveau détecté.
@@ -38,9 +41,12 @@ const follow = (link: LinkTarget) => { pendingLink.value = openLink(link) ? null
 
 function Shell() {
   const current = tab.value;
+  const main = useRef<HTMLElement>(null);
+  useTabSwipe(main);
 
   useEffect(() => {
-    follow(parseLink(location.hash));
+    // Sans lien (#onglet…), l'app rouvre le dernier onglet affiché.
+    follow(location.hash ? parseLink(location.hash) : { tab: lastTab() });
     const onHash = () => follow(parseLink(location.hash));
     // Toucher une notification alors que l'app est déjà ouverte : le service worker envoie l'adresse.
     const onMessage = (e: MessageEvent) => {
@@ -91,15 +97,24 @@ function Shell() {
     window.scrollTo(0, 0);
     if (current === 'repas' && selectedDay.value > today.value) selectedDay.value = today.value;
     if (current !== 'repas') void flushMeals();
+    rememberTab(current);
+    // Entrée de la vue : glissée depuis le côté de l'onglet choisi, fondu sinon (lien, lancement).
+    const dir = tabDirection.peek();
+    tabDirection.value = 0;
     const v = document.getElementById(`view-${current}`);
-    if (v && !reducedMotion()) { v.classList.remove('enter'); void v.offsetWidth; v.classList.add('enter'); }
+    if (v && !reducedMotion()) {
+      v.classList.remove('enter', 'from-right', 'from-left');
+      void v.offsetWidth;
+      v.classList.add('enter');
+      if (dir) v.classList.add(dir > 0 ? 'from-right' : 'from-left');
+    }
   }, [current]);
 
   const status = loadStatus.value;
   return (
     <>
       <PullToRefresh />
-      <main id="app" class="app">
+      <main id="app" class="app" ref={main}>
         <TitleBar />
         {current === 'maison' && <MaisonView />}
         {current === 'piscine' && <PiscineView />}

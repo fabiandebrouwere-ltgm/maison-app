@@ -60,6 +60,9 @@
 [hidden] { display: none !important; }
 html {
   -webkit-text-size-adjust: 100%;
+  /* Comme une app : pas de zoom au double toucher, pas de rebond de toute la page. */
+  touch-action: manipulation;
+  overscroll-behavior: none;
   font: 17px/1.3 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   font: -apple-system-body; /* suit la taille de texte choisie dans iOS */
 }
@@ -69,7 +72,14 @@ body {
   color: var(--label);
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+  /* Pas de sélection de texte ni de menu « Copier / Rechercher » à l'appui long sur l'interface. */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
+input, textarea, [contenteditable] { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+img, svg { -webkit-user-drag: none; }
 button { font: inherit; color: inherit; cursor: pointer; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
 code { font-size: .9em; }
@@ -414,6 +424,11 @@ html.locked, html.locked body { overflow: hidden; }
 }
 .view.enter { animation: view-in .25s ease-out; }
 @keyframes view-in { from { opacity: 0; transform: translateY(6px); } }
+/* Changement d'onglet : la vue arrive du côté de l'onglet choisi. */
+.view.enter.from-right { animation: view-from-right .3s cubic-bezier(.2, .9, .25, 1); }
+.view.enter.from-left { animation: view-from-left .3s cubic-bezier(.2, .9, .25, 1); }
+@keyframes view-from-right { from { opacity: 0; transform: translateX(28px); } }
+@keyframes view-from-left { from { opacity: 0; transform: translateX(-28px); } }
 
 .card { background: var(--cell); border-radius: var(--radius); padding: 14px var(--pad); }
 .icon-btn.small { width: 36px; height: 36px; margin: 0; }
@@ -632,7 +647,34 @@ html.locked, html.locked body { overflow: hidden; }
 .delete-entry { color: var(--label-3); margin-right: -8px; }
 .delete-entry:hover { color: var(--late); }
 
+/* ---------- écran de démarrage (relais de l'écran de lancement iOS, mêmes fond et icône) ---------- */
+.boot {
+  position: fixed; inset: 0; z-index: 100;
+  display: grid; place-items: center;
+  background: var(--bg);
+  pointer-events: none;
+  transition: opacity .3s ease;
+}
+.boot.hide { opacity: 0; }
+.boot-icon { width: 120px; height: 120px; border-radius: 27px; }
+
+/* ---------- balayer une ligne pour « Fait » ---------- */
+.app { touch-action: pan-y; } /* défilement vertical au navigateur, gestes horizontaux à l'app */
+.swipe-row { overflow: hidden; padding: 0; }
+.swipe-row::before { z-index: 2; } /* séparateur au-dessus du contenu qui glisse */
+.swipe-content { position: relative; z-index: 1; width: 100%; background: var(--cell); }
+.pool-tasks .swipe-row .swipe-content { padding: 0 var(--pad); } /* même retrait qu'avant le balayage */
+.swipe-action {
+  position: absolute; inset: 0 0 0 auto; width: 100%;
+  display: flex; align-items: center; justify-content: flex-end; gap: 6px;
+  padding-right: 22px;
+  background: var(--accent-fill); color: var(--on-accent);
+  font-weight: 600; font-size: .94rem;
+  opacity: 0;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .boot { transition: none; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .toast-check { stroke-dashoffset: 0; }
 }

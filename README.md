@@ -32,7 +32,7 @@ GitHub Actions du repo privé (chaque jour + lundi/mardi soir) ─────�
 | `src/core/` | Règles métier pures, sans navigateur ni réseau : dates, tâches, rappels, repas, validation des fichiers |
 | `src/app/` | Interface Preact : `state.ts` (signaux), `actions.ts` (lectures/écritures), `services/` (GitHub, notifications, stockage), `components/` |
 | `src/sw/` | Modèle du service worker (version et liste des fichiers injectées au build) |
-| `scripts/` | `remind.ts` (rappels, lancé par le repo privé), `gen-keys.ts` (clés VAPID, une fois) |
+| `scripts/` | `remind.ts` (rappels, lancé par le repo privé), `gen-keys.ts` (clés VAPID, une fois), `gen-splash.ts` (écrans de lancement iOS) |
 | `tests/unit/` | Vitest : cœur métier et script de rappels |
 | `tests/e2e/` | Playwright : parcours complets sur la version construite, GitHub simulé, date fixée au 28/11/2026 |
 
@@ -54,7 +54,9 @@ npm run check        # types + tests unitaires + build + tests de bout en bout (
 
 Tests de bout en bout avec un Chrome déjà installé : `CHROME_PATH=/chemin/vers/chrome npm run e2e`.
 
-Chaque push sur `main` passe la CI ; si tout est vert, la nouvelle version est publiée sur GitHub Pages et l'iPhone la récupère à la réouverture de l'app.
+Chaque push sur `main` passe la CI ; si tout est vert, la nouvelle version est publiée sur GitHub Pages et l'iPhone la récupère à la réouverture de l'app. Si une mise à jour arrive pendant l'utilisation, l'app ne recharge pas sous les doigts : elle propose « Recharger » et l'applique au prochain retour au premier plan.
+
+Écrans de lancement iOS (`public/splash/`, une image par iPhone et par thème) : à régénérer seulement si l'icône, le fond ou la liste des iPhone (`scripts/splash-devices.ts`) change, avec `npm run gen-splash`.
 
 ## Piscine (`data/pool.json`)
 

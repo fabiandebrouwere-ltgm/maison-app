@@ -40,6 +40,10 @@ export const loadStatus = signal<{ text: string; error: boolean; at: Date | null
 export const mealsSaveState = signal<'' | 'saving' | 'saved'>('');
 
 export const tab = signal<Tab>('maison');
+/** Sens du dernier changement d'onglet (1 : vers la droite de la barre), pour le glissé de la vue. */
+export const tabDirection = signal<-1 | 0 | 1>(0);
+/** Une nouvelle version attend le prochain retour au premier plan. */
+export const updateReady = signal(false);
 export const selectedDay = signal<ISODate>(today.value);
 export const period = signal<Period>('7');
 

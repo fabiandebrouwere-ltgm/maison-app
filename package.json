@@ -16,7 +16,8 @@
     "e2e": "playwright test",
     "check": "npm run typecheck && npm test && npm run build && npm run e2e",
     "remind": "node scripts/remind.ts",
-    "gen-keys": "node scripts/gen-keys.ts"
+    "gen-keys": "node scripts/gen-keys.ts",
+    "gen-splash": "node scripts/gen-splash.ts"
   },
   "dependencies": {
     "@preact/signals": "^2.11.4",

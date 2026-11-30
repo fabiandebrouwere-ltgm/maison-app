@@ -3,9 +3,10 @@ import { useLayoutEffect, useRef } from 'preact/hooks';
 import { longDate } from '../../core/dates.ts';
 import { isMonthly, isPoolTask, leadDaysOf, relativeDuration, remainingFraction, statusOf } from '../../core/tasks.ts';
 import type { MonthlyTask } from '../../core/types.ts';
-import { enableNotifications } from '../actions.ts';
+import { enableNotifications, markTaskDone } from '../actions.ts';
 import { listMoveTick, notif, openTaskId, saving, tasks, today } from '../state.ts';
 import { Disclosure } from './Icons.tsx';
+import { SwipeRow } from './Swipe.tsx';
 import { reducedMotion, Ring, TaskTile } from './primitives.tsx';
 
 const openTask = (id: string) => { if (!saving.value.has(id)) openTaskId.value = id; };
@@ -104,7 +105,7 @@ function TaskList({ items }: { items: MonthlyTask[] }) {
       {items.map((t) => {
         const s = statusOf(t, now, lead);
         return (
-          <li class="row" key={t.id} data-key={t.id}>
+          <SwipeRow key={t.id} data-key={t.id} disabled={saving.value.has(t.id)} onSwipe={() => void markTaskDone(t.id, today.value)}>
             <button class="row-link" data-open={t.id} onClick={() => openTask(t.id)}>
               <TaskTile task={t} />
               <span class="row-main">
@@ -114,7 +115,7 @@ function TaskList({ items }: { items: MonthlyTask[] }) {
               {s.kind === 'ok' && <span class="row-value">{relativeDuration(s.days)}</span>}
               <Disclosure />
             </button>
-          </li>
+          </SwipeRow>
         );
       })}
     </ul>

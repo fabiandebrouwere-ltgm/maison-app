@@ -34,4 +34,6 @@ export const KEYS = {
   pool: 'cache.pool',
   weather: 'cache.weather',
   vapid: 'vapid',
+  /** Dernier onglet affiché, rouvert au lancement suivant. */
+  tab: 'tab',
 } as const;

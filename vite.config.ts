@@ -3,6 +3,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import preact from '@preact/preset-vite';
 import { defineConfig, type Plugin } from 'vite';
+import { splashLinks } from './scripts/splash-devices.ts';
 
 const commit = (() => {
   try { return execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { return 'local'; }
@@ -38,6 +39,14 @@ function securityHeaders(): Plugin {
   };
 }
 
+/** Écrans de lancement iOS : balises générées depuis la liste des iPhone (scripts/splash-devices.ts). */
+function splashScreens(): Plugin {
+  return {
+    name: 'maison-splash',
+    transformIndexHtml: (html) => html.replace('<!-- écrans de lancement -->', splashLinks()),
+  };
+}
+
 const listFiles = (dir: string, prefix = ''): string[] => readdirSync(dir).flatMap((f) => {
   const full = path.join(dir, f);
   return statSync(full).isDirectory() ? listFiles(full, `${prefix}${f}/`) : [`${prefix}${f}`];
@@ -49,7 +58,9 @@ function serviceWorker(): Plugin {
     name: 'maison-sw',
     apply: 'build',
     generateBundle(_opts, bundle) {
-      const files = [...Object.keys(bundle), ...listFiles('public'), 'index.html'].filter((f) => !f.endsWith('.map') && f !== 'sw.js');
+      // Les écrans de lancement (~1 Mo) ne sont pas mis en cache : iOS les garde lui-même à l'installation.
+      const files = [...Object.keys(bundle), ...listFiles('public'), 'index.html']
+        .filter((f) => !f.endsWith('.map') && f !== 'sw.js' && !f.startsWith('splash/'));
       const assets = ['./', ...new Set(files.map((f) => `./${f}`))];
       const template = readFileSync('src/sw/sw-template.js', 'utf8');
       if (!template.includes("const VERSION = '__VERSION__';") || !template.includes('const ASSETS = __ASSETS__;')) {
@@ -65,7 +76,7 @@ function serviceWorker(): Plugin {
 
 export default defineConfig({
   base: './',
-  plugins: [preact(), securityHeaders(), serviceWorker()],
+  plugins: [preact(), securityHeaders(), splashScreens(), serviceWorker()],
   define: { __APP_VERSION__: JSON.stringify(version) },
   build: { target: 'es2022', sourcemap: false },
   preview: { port: 4173, strictPort: true },

@@ -2,6 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { weeklyState } from '../../core/tasks.ts';
 import { load } from '../actions.ts';
+import { goToTab } from '../navigation.ts';
 import { settingsOpen, tab, TAB_TITLES, tasks, today, type Tab } from '../state.ts';
 import { Gear, TabHouse, TabMeals, TabPool, TabStats } from './Icons.tsx';
 import { poolRows } from './PiscineView.tsx';
@@ -78,7 +79,7 @@ export function TabBar() {
           class="tab"
           data-tab={id}
           aria-current={tab.value === id ? 'page' : undefined}
-          onClick={(e) => { e.preventDefault(); history.replaceState(null, '', `#${id}`); tab.value = id; }}
+          onClick={(e) => { e.preventDefault(); goToTab(id); }}
         >
           {id === 'repas' && urgent && <span class="tab-dot" id="repas-dot" aria-label="Commande Foodbag à passer" />}
           {id === 'piscine' && poolUrgent && <span class="tab-dot" id="piscine-dot" aria-label="Entretien piscine urgent" />}
