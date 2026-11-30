@@ -8,6 +8,9 @@ PWA personnelle installée sur iPhone, trois onglets :
 - **Statistiques** : part des repas Foodbag préparés par moi, part des repas préparés par moi (N.A. exclus), répartition par repas.
 
 Notifications push : 14 jours avant chaque échéance, le jour même, puis tous les 3 jours en cas de retard ; Foodbag le lundi vers 19 h et le mardi vers 18 h.
+Toucher une notification ouvre directement la tâche concernée (feuille « Marquer comme fait »), via un lien
+`#onglet/tache/<id>` ou `#piscine/entretien/<id>` (`src/core/links.ts`). L'icône de l'app affiche une pastille avec le
+nombre de choses en retard ou à faire aujourd'hui (`src/core/badge.ts`), mise à jour à chaque notification et à l'ouverture.
 
 **App :** https://fabiandebrouwere-ltgm.github.io/maison-app/
 

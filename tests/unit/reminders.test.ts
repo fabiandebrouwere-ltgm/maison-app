@@ -49,9 +49,14 @@ describe('rappels mensuels', () => {
     expect(r2.state).toEqual({});
   });
 
-  it("le rappel d'une tâche Piscine ouvre l'onglet Piscine", () => {
+  it("le rappel d'une tâche Piscine ouvre la tâche dans l'onglet Piscine", () => {
     const doc: TasksDoc = { version: 1, tasks: [{ id: 'uv-piscine', name: 'Lampe UV piscine 75 W', category: 'Piscine', intervalMonths: 24, lastDone: null, due: '2027-03-20' }] };
-    expect(planMonthly(doc, {}, '2027-03-06', URL).notifications[0]!.url).toBe(`${URL}#piscine`);
+    expect(planMonthly(doc, {}, '2027-03-06', URL).notifications[0]!.url).toBe(`${URL}#piscine/tache/uv-piscine`);
+  });
+
+  it("le rappel d'une tâche Maison ouvre la tâche dans l'onglet Maison", () => {
+    const doc: TasksDoc = { version: 1, tasks: [{ id: 'nv30', name: 'Cartouche NV30', intervalMonths: 6, lastDone: null, due: '2027-04-10' }] };
+    expect(planMonthly(doc, {}, '2027-04-10', URL).notifications[0]!.url).toBe(`${URL}#maison/tache/nv30`);
   });
 
   it('seulement le matin', () => {

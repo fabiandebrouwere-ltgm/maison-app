@@ -49,28 +49,36 @@ self.addEventListener('fetch', (event) => {
 self.addEventListener('push', (event) => {
   let d = {};
   try { d = event.data ? event.data.json() : {}; } catch { d = { body: event.data && event.data.text() }; }
-  event.waitUntil(
-    self.registration.showNotification(String(d.title || 'Maison').slice(0, 120), {
-      body: String(d.body || '').slice(0, 300),
-      tag: d.tag,
-      icon: 'icons/icon-192.png',
-      badge: 'icons/icon-192.png',
-      data: { url: d.url },
-    }),
-  );
+  const shown = self.registration.showNotification(String(d.title || 'Maison').slice(0, 120), {
+    body: String(d.body || '').slice(0, 300),
+    tag: d.tag,
+    icon: 'icons/icon-192.png',
+    badge: 'icons/icon-192.png',
+    data: { url: d.url },
+  });
+  // Pastille de l'icône : nombre de tâches à faire, calculé par le script des rappels.
+  const n = d.appBadge;
+  const nav = self.navigator;
+  const badge = Number.isInteger(n) && n >= 0 && nav && 'setAppBadge' in nav
+    ? (n > 0 ? nav.setAppBadge(n) : nav.clearAppBadge()).catch(() => {})
+    : Promise.resolve();
+  event.waitUntil(Promise.all([shown, badge]));
 });
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  // On n'ouvre que des pages de l'app elle-même.
+  // On n'ouvre que des pages de l'app elle-même : #onglet ou #onglet/tache|entretien/id
+  // (même format que LINK_PATTERN dans src/core/links.ts).
   const scope = self.registration.scope;
   const wanted = event.notification.data && event.notification.data.url;
-  const hash = typeof wanted === 'string' && wanted.includes('#') ? wanted.slice(wanted.indexOf('#')) : '';
-  const target = scope + (/^#[a-z]+$/.test(hash) ? hash : '');
+  const raw = typeof wanted === 'string' && wanted.includes('#') ? wanted.slice(wanted.indexOf('#')) : '';
+  const hash = /^#[a-z]+(?:\/(?:tache|entretien)\/[a-z0-9-]{1,60})?$/.test(raw) ? raw : '';
+  const target = scope + hash;
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
       for (const c of list) {
-        if ('focus' in c) { if (hash && 'navigate' in c) c.navigate(target).catch(() => {}); return c.focus(); }
+        // App déjà ouverte : on lui passe l'adresse (navigate() échoue souvent sur iOS quand l'app est en veille).
+        if ('focus' in c) { if (hash) c.postMessage({ type: 'open-link', hash }); return c.focus(); }
       }
       return self.clients.openWindow(target);
     }),

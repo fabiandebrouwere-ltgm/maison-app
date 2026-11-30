@@ -56,3 +56,16 @@ export async function subscribe(vapidKey: string): Promise<PushSubscriptionRecor
   if (!json.endpoint || !json.keys?.p256dh || !json.keys.auth) throw new Error('Abonnement incomplet renvoyé par le navigateur.');
   return { endpoint: json.endpoint, keys: { p256dh: json.keys.p256dh, auth: json.keys.auth }, device: deviceName() };
 }
+
+/**
+ * Pastille de l'icône (iOS : app installée et notifications autorisées).
+ * Sans effet ailleurs ; une erreur n'est jamais bloquante.
+ */
+export async function setBadge(count: number): Promise<void> {
+  const nav = navigator as Navigator & { setAppBadge?: (n?: number) => Promise<void>; clearAppBadge?: () => Promise<void> };
+  if (!nav.setAppBadge || !nav.clearAppBadge) return;
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  try {
+    await (count > 0 ? nav.setAppBadge(count) : nav.clearAppBadge());
+  } catch { /* pastille indisponible : rien à faire */ }
+}

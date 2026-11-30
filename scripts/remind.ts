@@ -15,10 +15,12 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
+import { badgeCount } from '../src/core/badge.ts';
 import { CONFIG } from '../src/core/config.ts';
 import { localNow } from '../src/core/dates.ts';
 import { evaluatePool, mergeWeather } from '../src/core/pool.ts';
 import { planAll, planPool } from '../src/core/reminders.ts';
+import type { PoolTask } from '../src/core/pool.ts';
 import type { NotifyState, PushMessage, PushSubscriptionRecord, WeatherDoc } from '../src/core/types.ts';
 import { parsePoolDoc, parseSubscriptions, parseTasksDoc, parseWeatherDoc } from '../src/core/validate.ts';
 import { openMeteoUrl, parseOpenMeteo } from '../src/core/weather.ts';
@@ -78,10 +80,11 @@ export async function run({ dataDir, env, send, fetchJson = defaultFetchJson, lo
   }
 
   const state = ((await readJson(dataDir, file(CONFIG.paths.notifyState))) ?? {}) as NotifyState;
-  let plan;
+  let plan: { notifications: PushMessage[]; state: NotifyState };
   if (test) {
     plan = { notifications: [{ title: 'Maison', body: 'Notification de test : tout fonctionne.', tag: 'test', url: CONFIG.appUrl }], state };
   } else {
+    let poolTasks: PoolTask[] = [];
     const base = planAll(doc, state, now, CONFIG.appUrl);
     plan = { notifications: base.notifications, state: base.state };
     // --- Piscine et météo ---
@@ -101,7 +104,12 @@ export async function run({ dataDir, env, send, fetchJson = defaultFetchJson, lo
       const poolPlan = planPool(status.tasks, state, now.date, CONFIG.appUrl);
       plan.notifications.push(...poolPlan.notifications);
       plan.state = { ...Object.fromEntries(Object.entries(plan.state).filter(([k]) => !k.startsWith('pool|'))), ...poolPlan.state };
+      poolTasks = status.tasks;
     }
+    // Chaque notification met aussi à jour la pastille de l'icône.
+    const badge = badgeCount(doc, poolTasks, now.date);
+    plan.notifications = plan.notifications.map((n) => ({ ...n, appBadge: badge }));
+    if (plan.notifications.length) log(`Pastille : ${badge}.`);
   }
 
   log(`${now.date} ${now.hour} h : ${plan.notifications.length} notification(s)${test ? ' (test)' : ''}`);

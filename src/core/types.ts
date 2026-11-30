@@ -79,6 +79,8 @@ export interface PushMessage {
   body: string;
   tag: string;
   url: string;
+  /** Pastille de l'icône après réception (nombre de choses à faire) ; absente : pastille inchangée. */
+  appBadge?: number;
 }
 
 /** Mémoire des rappels déjà envoyés, pour ne jamais les répéter. */

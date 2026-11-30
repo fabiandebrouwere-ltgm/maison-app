@@ -8,9 +8,9 @@ import { parseMealsDoc, parsePoolDoc, parseTasksDoc, parseWeatherDoc } from '../
 import { GitHubClient } from './services/github.ts';
 import { KEYS, storage } from './services/storage.ts';
 import type { NotifState } from './services/push.ts';
+import type { LinkTarget, Tab } from '../core/links.ts';
 
-export type Tab = 'maison' | 'piscine' | 'repas' | 'stats';
-export const TABS: readonly Tab[] = ['maison', 'piscine', 'repas', 'stats'];
+export { TABS, type Tab } from '../core/links.ts';
 export const TAB_TITLES: Record<Tab, string> = { maison: 'Maison', piscine: 'Piscine', repas: 'Repas', stats: 'Statistiques' };
 
 export const token = signal<string | null>(storage.get(KEYS.token));
@@ -43,6 +43,8 @@ export const listMoveTick = signal(0);
 export const openTaskId = signal<string | null>(null);
 /** Feuilles de l'onglet Piscine. */
 export const openPoolTaskId = signal<string | null>(null);
+/** Lien de notification reçu avant le premier chargement des données : appliqué dès qu'elles arrivent. */
+export const pendingLink = signal<LinkTarget | null>(null);
 export const readingOpen = signal(false);
 export const operationOpen = signal(false);
 /** Statistiques : section affichée et période du temps piscine. */

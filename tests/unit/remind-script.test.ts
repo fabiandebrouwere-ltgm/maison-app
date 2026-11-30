@@ -22,6 +22,8 @@ describe('script de rappels', () => {
     const code = await run({ dataDir: dir, env: { TODAY: '2026-11-30', NOW_HOUR: '19' }, send: async (_s, m) => { sent.push(m); }, log: () => {} });
     expect(code).toBe(0);
     expect(sent.map((m) => m.title)).toEqual(['Commander Foodbag']);
+    // Lundi : Foodbag est pour demain, rien en retard → pastille effacée.
+    expect(sent[0]!.appBadge).toBe(0);
     expect(Object.keys(read(dir, 'notify-state.json'))).toEqual(['foodbag|2026-12-01|1']);
     // Deuxième passage : rien
     const again: PushMessage[] = [];
@@ -77,7 +79,10 @@ describe('script de rappels : piscine et météo', () => {
     expect(await run(opts)).toBe(0);
     const pump = sent.find((m) => m.tag === 'pool-pompe');
     expect(pump).toMatchObject({ title: 'Couper la pompe', body: 'Au plus vite : Gel prévu cette nuit (-3 °C).' });
-    expect(pump!.url.endsWith('#piscine')).toBe(true);
+    expect(pump!.url.endsWith('#piscine/entretien/pompe')).toBe(true);
+    // La pastille compte la pompe à couper au plus vite ; toutes les notifications portent la même valeur.
+    expect(pump!.appBadge).toBeGreaterThanOrEqual(1);
+    expect(new Set(sent.map((m) => m.appBadge)).size).toBe(1);
     expect(urls[0]).toContain('latitude=50.44');
     expect(read(dir, 'weather.json').days).toHaveLength(38);
 

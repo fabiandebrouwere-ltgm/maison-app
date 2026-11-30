@@ -1,5 +1,6 @@
 // Décide quelles notifications envoyer. Fonctions pures : aucune E/S, testables à la date près.
 import { daysBetween, numericDate, plural, shiftDays, weeklyDue } from './dates.ts';
+import { linkHash } from './links.ts';
 import { LEVEL_RANK, type Level, type PoolTask } from './pool.ts';
 import { DEFAULT_LEAD_DAYS, DEFAULT_REPEAT_DAYS, isPoolTask, isWeekly } from './tasks.ts';
 import type { ISODate, NotifyState, PushMessage, TasksDoc } from './types.ts';
@@ -41,7 +42,7 @@ export function planMonthly(doc: TasksDoc, state: NotifyState, today: ISODate, a
       st.last = today;
     }
 
-    if (body) notifications.push({ title: t.name, body, tag: t.id, url: isPoolTask(t) ? `${appUrl}#piscine` : appUrl });
+    if (body) notifications.push({ title: t.name, body, tag: t.id, url: appUrl + linkHash({ tab: isPoolTask(t) ? 'piscine' : 'maison', open: { kind: 'tache', id: t.id } }) });
     if (Object.keys(st).length) keep[key] = st;
   }
   return { notifications, state: keep };
@@ -109,7 +110,7 @@ export function planPool(tasks: PoolTask[], state: NotifyState, today: ISODate, 
     const worse = !prev || LEVEL_RANK[t.level] > LEVEL_RANK[(prev.level as Level) ?? 'ok'] || prev.name !== t.name;
     if (worse) {
       const when = t.level === 'urgent' ? 'Au plus vite' : t.inDays === 0 ? "Aujourd'hui" : t.inDays === 1 ? "D'ici demain" : `D'ici ${t.inDays} jours`;
-      notifications.push({ title: t.name, body: `${when} : ${t.reason}`, tag: `pool-${t.id}`, url: `${appUrl}#piscine` });
+      notifications.push({ title: t.name, body: `${when} : ${t.reason}`, tag: `pool-${t.id}`, url: appUrl + linkHash({ tab: 'piscine', open: { kind: 'entretien', id: t.id } }) });
       keep[key] = { level: t.level, name: t.name, sent: today };
     } else {
       keep[key] = prev;
