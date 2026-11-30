@@ -38,6 +38,30 @@ describe('script de rappels', () => {
     expect(lines.join('\n')).toMatch(/Aucun appareil abonné/);
   });
 
+  it('message libre : envoyé seul, tronqué, sans pastille ni mise à jour des rappels', async () => {
+    const dir = dataDir();
+    const sent: PushMessage[] = [];
+    const code = await run({
+      dataDir: dir,
+      // Lundi 19 h : le rappel Foodbag serait dû, il ne doit pas partir avec le message.
+      env: { TODAY: '2026-11-30', NOW_HOUR: '19', PUSH_TITLE: ' Revue de l\'app ', PUSH_BODY: `  ${'x'.repeat(400)}  ` },
+      send: async (_s, m) => { sent.push(m); },
+      log: () => {},
+    });
+    expect(code).toBe(0);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ title: "Revue de l'app", tag: 'message' });
+    expect(sent[0]!.body).toHaveLength(300);
+    expect(sent[0]!.appBadge).toBeUndefined();
+    expect(() => read(dir, 'notify-state.json')).toThrow();
+  });
+
+  it('message vide : rappels habituels', async () => {
+    const sent: PushMessage[] = [];
+    await run({ dataDir: dataDir(), env: { TODAY: '2026-11-30', NOW_HOUR: '19', PUSH_BODY: '   ' }, send: async (_s, m) => { sent.push(m); }, log: () => {} });
+    expect(sent.map((m) => m.title)).toEqual(['Commander Foodbag']);
+  });
+
   it('retire un abonnement expiré (410)', async () => {
     const dir = dataDir([SUB, { ...SUB, endpoint: 'https://web.push.apple.com/old', device: 'ancien' }]);
     const code = await run({

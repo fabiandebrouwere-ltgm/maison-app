@@ -7,6 +7,7 @@
 //   VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY   secrets du repo privé
 //   VAPID_SUBJECT     facultatif (URL https ou mailto:)
 //   TEST_PUSH=true    envoie seulement une notification de test ; échoue s'il n'y a aucun appareil
+//   PUSH_BODY         envoie seulement ce message (titre : PUSH_TITLE, sinon « Maison ») ; mêmes règles que le test
 //   DRY_RUN=true      n'envoie rien, affiche ce qui partirait
 //   TODAY, NOW_HOUR   forcent la date et l'heure (tests)
 //
@@ -68,7 +69,9 @@ async function defaultFetchJson(url: string): Promise<unknown> {
 
 export async function run({ dataDir, env, send, fetchJson = defaultFetchJson, log = console.log }: RunOptions): Promise<number> {
   const dry = env.DRY_RUN === 'true';
-  const test = env.TEST_PUSH === 'true';
+  // Message libre (ex. la revue mensuelle de l'app) : envoyé seul, comme le test, sans toucher aux rappels.
+  const custom = env.PUSH_BODY?.trim() ?? '';
+  const test = env.TEST_PUSH === 'true' || custom !== '';
   const doc = parseTasksDoc(await readJson(dataDir, file(CONFIG.paths.tasks)));
   const real = localNow(doc.timezone ?? CONFIG.timeZone);
   const now = { date: env.TODAY || real.date, hour: env.NOW_HOUR ? Number(env.NOW_HOUR) : real.hour };
@@ -82,7 +85,12 @@ export async function run({ dataDir, env, send, fetchJson = defaultFetchJson, lo
   const state = ((await readJson(dataDir, file(CONFIG.paths.notifyState))) ?? {}) as NotifyState;
   let plan: { notifications: PushMessage[]; state: NotifyState };
   if (test) {
-    plan = { notifications: [{ title: 'Maison', body: 'Notification de test : tout fonctionne.', tag: 'test', url: CONFIG.appUrl }], state };
+    plan = {
+      notifications: [custom
+        ? { title: (env.PUSH_TITLE?.trim() || 'Maison').slice(0, 120), body: custom.slice(0, 300), tag: 'message', url: CONFIG.appUrl }
+        : { title: 'Maison', body: 'Notification de test : tout fonctionne.', tag: 'test', url: CONFIG.appUrl }],
+      state,
+    };
   } else {
     let poolTasks: PoolTask[] = [];
     const base = planAll(doc, state, now, CONFIG.appUrl);
