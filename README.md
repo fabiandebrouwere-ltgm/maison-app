@@ -32,7 +32,6 @@ GitHub Actions du repo privé (chaque jour + lundi/mardi soir) ─────�
 | `scripts/` | `remind.ts` (rappels, lancé par le repo privé), `gen-keys.ts` (clés VAPID, une fois) |
 | `tests/unit/` | Vitest : cœur métier et script de rappels |
 | `tests/e2e/` | Playwright : parcours complets sur la version construite, GitHub simulé, date fixée au 28/11/2026 |
-| `docs/adr/` | Décisions d'architecture et leurs raisons (une par fichier, index dans `README.md`) |
 
 ## Sécurité
 

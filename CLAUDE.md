@@ -11,4 +11,3 @@
 - Service worker : `src/sw/sw-template.js`, version et fichiers injectés par `vite.config.ts` ; ne rien versionner à la main.
 - Le repo privé `maison-app-private` exécute `scripts/remind.ts` de la branche `main` : un changement de ce script ou du format des données doit rester compatible avec les fichiers existants.
 - Actions GitHub : épinglées par SHA de commit avec la version en commentaire.
-- **Décisions d'architecture : `docs/adr/`**. Les lire avant un changement structurant et les respecter. Une nouvelle décision ou un changement de décision = un nouveau fichier `docs/adr/00XX-titre.md` (statut, contexte, décision, conséquences, alternatives écartées) et une ligne dans `docs/adr/README.md` ; l'ancienne passe en « Remplacée par ADR-0XX », sans être effacée. Ce repo est public : aucune donnée personnelle dans les ADR.
