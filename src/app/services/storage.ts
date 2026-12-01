@@ -36,4 +36,6 @@ export const KEYS = {
   vapid: 'vapid',
   /** Dernier onglet affiché, rouvert au lancement suivant. */
   tab: 'tab',
+  /** Thème choisi dans les réglages (lu aussi par public/theme.js avant l'affichage). */
+  theme: 'theme',
 } as const;

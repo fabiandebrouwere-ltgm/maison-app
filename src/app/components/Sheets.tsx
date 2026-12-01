@@ -5,6 +5,7 @@ import { QUICK_DURATIONS } from '../../core/poolTime.ts';
 import { frequencyLabel, isPoolTask, leadDaysOf, statusOf } from '../../core/tasks.ts';
 import { enableNotifications, load, markTaskDone, refreshNotif, sendTestNotification, signOut } from '../actions.ts';
 import { loadStatus, notif, openTaskId, settingsOpen, subscriptions, tasks, today } from '../state.ts';
+import { setThemePref, THEME_OPTIONS, themePref } from '../theme.ts';
 import { DurationPicker, Segmented, Sheet, TaskTile } from './primitives.tsx';
 
 type When = 'today' | 'yesterday' | 'other';
@@ -78,6 +79,22 @@ const NOTIF_HELP = {
   unsupported: 'Ce navigateur ne gère pas les notifications push.',
 } as const;
 
+/** Choix du thème : quatre vignettes, appliqué tout de suite et gardé sur l'appareil. */
+function ThemePicker() {
+  const current = themePref.value;
+  return (
+    <div class="theme-picker" id="theme-picker" role="radiogroup" aria-label="Thème">
+      {THEME_OPTIONS.map((o) => (
+        <label key={o.value}>
+          <input type="radio" name="theme" id={`theme-${o.value}`} value={o.value} checked={current === o.value} onChange={() => setThemePref(o.value)} />
+          <span class={`theme-swatch ts-${o.value}`} aria-hidden="true" />
+          <span>{o.label}</span>
+        </label>
+      ))}
+    </div>
+  );
+}
+
 export function SettingsSheet() {
   const st = notif.value ?? 'off';
   const count = subscriptions.value.length;
@@ -107,6 +124,8 @@ export function SettingsSheet() {
             <li class="row"><button type="button" class="row-btn" id="test-notif" onClick={() => void sendTestNotification()}>Envoyer une notification de test</button></li>
           </ul>
           <p class="footnote pad" id="notif-help">{NOTIF_HELP[st]}</p>
+          <h3 class="section-header">Apparence</h3>
+          <ThemePicker />
           <h3 class="section-header">Données</h3>
           <ul class="group">
             <li class="row"><button type="button" class="row-btn" id="refresh" onClick={() => { close(); void load(); }}>Actualiser</button></li>
