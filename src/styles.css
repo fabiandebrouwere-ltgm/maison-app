@@ -689,7 +689,7 @@ html.locked, html.locked body { overflow: hidden; }
    Graphiques : magenta / ambre / aqua, écart daltonisme ≥ 18 comme les autres palettes. */
 :root[data-theme=cyber] {
   --bg: #07040f;
-  --cell: rgba(16, 9, 34, .93);
+  --cell: rgba(16, 9, 34, .96);
   --label: #f4efff;
   --label-2: rgba(222, 208, 255, .66);
   --label-3: rgba(222, 208, 255, .36);
