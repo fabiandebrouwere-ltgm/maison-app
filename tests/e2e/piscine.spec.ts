@@ -61,6 +61,21 @@ test.describe('onglet Piscine', () => {
     expect(gh.putsFor('tasks.json')[0]!.data.tasks.find((t: any) => t.id === 'uv-piscine')).toMatchObject({ lastDone: '2026-11-28', due: '2028-11-28' });
   });
 
+  test('mobilier rangé : la ligne quitte les choses à faire', async ({ signedIn: page }) => {
+    await page.click('.pool-tasks [data-task=mobilier] .row-link');
+    await settle(page);
+    await page.click('#pool-done');
+    await expect(page.locator('#toast-text')).toContainText('fait.');
+    await expect(page.locator('.pool-tasks [data-task=mobilier]')).toHaveCount(0);
+  });
+
+  test('toucher « Relever la température » ouvre la saisie', async ({ signedIn: page }) => {
+    await page.click('.pool-tasks [data-task=releve] .row-link');
+    await settle(page);
+    await expect(page.locator('#reading-value')).toBeVisible();
+    await expect(page.locator('#pool-sheet')).not.toBeVisible();
+  });
+
   test("relevé absurde refusé", async ({ signedIn: page }) => {
     await page.click('#add-reading');
     await settle(page);

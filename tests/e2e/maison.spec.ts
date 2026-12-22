@@ -72,6 +72,31 @@ test.describe('onglet Maison', () => {
     expect(gh.putsFor('tasks.json')).toHaveLength(1);
   });
 
+  test('lecture commencée avant « Fait » : elle ne réaffiche pas l\'ancienne échéance', async ({ signedIn: page, gh }) => {
+    // La lecture lit l'ancien fichier, puis n'arrive qu'après l'enregistrement.
+    const stale = JSON.stringify(gh.files['tasks.json'], null, 2);
+    let held = false;
+    let release = () => {};
+    const gate = new Promise<void>((r) => { release = r; });
+    await page.route('**/contents/data/tasks.json*', async (route) => {
+      if (route.request().method() !== 'GET' || held) return route.fallback();
+      held = true;
+      await gate;
+      return route.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*' }, contentType: 'application/json', body: JSON.stringify({ sha: '1', content: Buffer.from(stale).toString('base64') }) });
+    });
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await expect.poll(() => held).toBe(true);
+    const name = await page.locator('#hero .hero-name').textContent();
+    await page.click('#hero [data-open]');
+    await settle(page);
+    await page.click('#sheet-done');
+    await expect(page.locator('#toast-text')).toContainText('fait. Prochaine fois');
+    await expect(page.locator('#hero .hero-name')).not.toHaveText(name!);
+    release();
+    await page.waitForTimeout(500);
+    await expect(page.locator('#hero .hero-name')).not.toHaveText(name!);
+  });
+
   test('données corrompues : message clair, pas de plantage', async ({ page, gh }) => {
     (gh.files['tasks.json'] as any).tasks[0].due = '10/04/2027';
     await page.addInitScript(() => localStorage.setItem('maison.token', 'good'));

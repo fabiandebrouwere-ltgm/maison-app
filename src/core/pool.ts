@@ -166,6 +166,26 @@ const ago = (since: number) => (since === Infinity ? 'jamais enregistré' : sinc
 export const PUMP_LABEL: Record<PumpMode, string> = { off: 'coupée', '4h': '4 h/jour', continuous: 'en continu (80 %)' };
 export const UV_LABEL: Record<UvMode, string> = { on: 'allumée', off: 'coupée' };
 
+/** Même horizon pour couper et pour relancer la pompe : sinon l'app conseille de la relancer puis aussitôt de la couper. */
+const FROST_HORIZON_DAYS = 3;
+/** Le mobilier est à ranger jusqu'à 3 jours avant le vent fort. */
+const WIND_HORIZON_DAYS = 3;
+
+/**
+ * Mobilier déjà rangé pour ce coup de vent ? Des jours de vent fort séparés de 3 jours au plus forment un seul épisode :
+ * un « Fait » noté dès l'annonce de l'épisode vaut jusqu'à sa fin.
+ */
+function furnitureSecured(done: ISODate | undefined, windDate: ISODate, days: WeatherDay[], gustKmh: number, today: ISODate): boolean {
+  if (!done || done > today) return false;
+  let start = windDate;
+  const earlier = days.filter((d) => d.gustMax >= gustKmh && d.date < windDate).map((d) => d.date).sort().reverse();
+  for (const d of earlier) {
+    if (daysBetween(d, start) > WIND_HORIZON_DAYS) break;
+    start = d;
+  }
+  return done >= shiftDays(start, -WIND_HORIZON_DAYS);
+}
+
 export function evaluatePool(pool: PoolDoc, weather: WeatherDoc | null, today: ISODate): PoolStatus {
   const s = pool.settings;
   const days = weather?.days ?? [];
@@ -177,7 +197,7 @@ export function evaluatePool(pool: PoolDoc, weather: WeatherDoc | null, today: I
   const { pump, uv } = pool.equipment;
 
   // --- Gel : couper la pompe (et la lampe UV) / la relancer ---
-  const frostNight = upcoming.find((d) => d.date > today && daysBetween(today, d.date) <= 3 && d.tMin <= s.frostC);
+  const frostNight = upcoming.find((d) => d.date > today && daysBetween(today, d.date) <= FROST_HORIZON_DAYS && d.tMin <= s.frostC);
   const runMode: PumpMode = w !== null && w >= s.pumpContinuousFromC ? 'continuous' : '4h';
   if (frostNight && pump !== 'off') {
     const n = daysBetween(today, frostNight.date);
@@ -190,10 +210,10 @@ export function evaluatePool(pool: PoolDoc, weather: WeatherDoc | null, today: I
       sets: { pump: 'off', uv: 'off' },
     });
   } else if (pump === 'off') {
-    const frostSoon = upcoming.some((d) => d.date > today && daysBetween(today, d.date) <= 2 && d.tMin <= s.frostC);
+    const frostSoon = upcoming.some((d) => d.date > today && daysBetween(today, d.date) <= FROST_HORIZON_DAYS && d.tMin <= s.frostC);
     tasks.push(frostSoon
-      ? { id: 'pompe', name: 'Pompe coupée', level: 'ok', reason: 'Le gel continue : laisse-la coupée.' }
-      : { id: 'pompe', name: `Relancer la pompe (${PUMP_LABEL[runMode]})`, level: 'soon', inDays: 1, reason: 'Plus de gel prévu dans les 2 prochains jours.', sets: { pump: runMode } });
+      ? { id: 'pompe', name: 'Pompe coupée', level: 'ok', reason: 'Du gel est encore prévu : laisse-la coupée.' }
+      : { id: 'pompe', name: `Relancer la pompe (${PUMP_LABEL[runMode]})`, level: 'soon', inDays: 1, reason: `Pas de gel prévu dans les ${FROST_HORIZON_DAYS} prochains jours.`, sets: { pump: runMode } });
   } else if (w !== null) {
     // --- 4 h/jour ↔ en continu, selon l'eau ---
     const target: PumpMode = pump === '4h' ? 'continuous' : '4h';
@@ -290,10 +310,13 @@ export function evaluatePool(pool: PoolDoc, weather: WeatherDoc | null, today: I
     if (d.tMax >= s.heatAirC) alerts.push({ kind: 'heat', date: d.date, text: `Canicule ${dayName(d.date, today)} : ${fmtC(d.tMax)}` });
     if (d.gustMax >= s.windGustKmh) alerts.push({ kind: 'wind', date: d.date, text: `Vent fort ${dayName(d.date, today)} : rafales à ${Math.round(d.gustMax)} km/h` });
   }
-  const wind = alerts.find((a) => a.kind === 'wind' && daysBetween(today, a.date) <= 3);
+  const wind = alerts.find((a) => a.kind === 'wind' && daysBetween(today, a.date) <= WIND_HORIZON_DAYS);
   if (wind) {
     const n = daysBetween(today, wind.date);
-    tasks.push({ id: 'mobilier', name: 'Attacher ou rentrer le mobilier de jardin', level: n <= 1 ? 'urgent' : 'soon', ...(n <= 1 ? {} : { inDays: n - 1 }), reason: `${wind.text}.` });
+    const secured = furnitureSecured(pool.done.mobilier, wind.date, days, s.windGustKmh, today);
+    tasks.push(secured
+      ? { id: 'mobilier', name: 'Mobilier de jardin rangé', level: 'ok', reason: `Fait le ${formatFr(pool.done.mobilier!, { day: 'numeric', month: 'long' })}. ${wind.text}.` }
+      : { id: 'mobilier', name: 'Attacher ou rentrer le mobilier de jardin', level: n <= 1 ? 'urgent' : 'soon', ...(n <= 1 ? {} : { inDays: n - 1 }), reason: `${wind.text}.` });
   }
 
   tasks.sort((a, b) => LEVEL_RANK[b.level] - LEVEL_RANK[a.level] || (a.inDays ?? 9) - (b.inDays ?? 9));

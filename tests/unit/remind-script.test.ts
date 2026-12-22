@@ -115,6 +115,18 @@ describe('script de rappels : piscine et météo', () => {
     expect(sent.filter((m) => m.tag === 'pool-pompe')).toHaveLength(0);
   });
 
+  it('passage de nuit : météo enregistrée, rien d\'envoyé, rappel au passage de jour', async () => {
+    const dir = dataDir();
+    writeFileSync(path.join(dir, 'pool.json'), JSON.stringify(pool));
+    const sent: PushMessage[] = [];
+    const at = (h: string) => run({ dataDir: dir, env: { TODAY: '2026-11-28', NOW_HOUR: h }, send: async (_s, m) => { sent.push(m); }, fetchJson: async () => openMeteo('2026-11-28', true), log: () => {} });
+    expect(await at('3')).toBe(0);
+    expect(sent).toEqual([]);
+    expect(read(dir, 'weather.json').days).toHaveLength(38);
+    await at('14');
+    expect(sent.filter((m) => m.tag === 'pool-pompe')).toHaveLength(1);
+  });
+
   it('météo indisponible : garde les dernières prévisions, ne plante pas', async () => {
     const dir = dataDir();
     writeFileSync(path.join(dir, 'pool.json'), JSON.stringify(pool));

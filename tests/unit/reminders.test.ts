@@ -59,10 +59,14 @@ describe('rappels mensuels', () => {
     expect(planMonthly(doc, {}, '2027-04-10', URL).notifications[0]!.url).toBe(`${URL}#maison/tache/nv30`);
   });
 
-  it('seulement le matin', () => {
+  it('à tout passage de jour, jamais la nuit', () => {
     const doc: TasksDoc = { version: 1, tasks: [{ id: 'x', name: 'X', intervalMonths: 6, lastDone: null, due: '2027-04-10' }] };
-    expect(planAll(doc, {}, { date: '2027-03-27', hour: 19 }, URL).notifications).toHaveLength(0);
+    expect(planAll(doc, {}, { date: '2027-03-27', hour: 15 }, URL).notifications).toHaveLength(1);
     expect(planAll(doc, {}, { date: '2027-03-27', hour: 8 }, URL).notifications).toHaveLength(1);
+    for (const hour of [0, 3, 7, 22, 23]) {
+      const state: NotifyState = { 'y|2027-03-01': { due: '2027-03-01' } };
+      expect(planAll(doc, state, { date: '2027-03-27', hour }, URL)).toEqual({ notifications: [], state });
+    }
   });
 });
 
@@ -84,9 +88,21 @@ describe('rappels Foodbag', () => {
     expect(run('2026-12-01', 19)).toEqual([]);
   });
 
-  it('retard du cron : envoyé jusqu\'à 3 h après, pas au-delà', () => {
-    expect(planAll(foodbag(), {}, { date: '2026-11-30', hour: 22 }, URL).notifications).toHaveLength(1);
-    expect(planAll(foodbag(), {}, { date: '2026-11-30', hour: 23 }, URL).notifications).toHaveLength(0);
+  it('créneau du lundi manqué : rattrapé le mardi en journée, puis dernier rappel le soir', () => {
+    // Passages réels des 21 et 22 décembre 2026 : lundi 17 h 52, mardi 0 h 34, mardi 15 h 59.
+    let st: NotifyState = {};
+    const run = (date: string, hour: number) => { const r = planAll(foodbag(), st, { date, hour }, URL); st = r.state; return r.notifications.map((n) => n.body); };
+    expect(run('2026-12-21', 17)).toEqual([]);
+    expect(run('2026-12-22', 0)).toEqual([]);
+    expect(run('2026-12-22', 15)).toEqual(['À faire avant ce soir.']);
+    expect(run('2026-12-22', 16)).toEqual([]);
+    expect(run('2026-12-22', 20)).toEqual(['Dernier rappel : à faire avant ce soir.']);
+    expect(run('2026-12-22', 21)).toEqual([]);
+    expect(run('2026-12-23', 9)).toEqual([]);
+  });
+
+  it('les deux créneaux manqués : un seul rappel, le dernier', () => {
+    expect(planAll(foodbag(), {}, { date: '2026-12-01', hour: 21 }, URL).notifications.map((n) => n.body)).toEqual(['Dernier rappel : à faire avant ce soir.']);
   });
 
   it('rien si la commande est déjà passée', () => {

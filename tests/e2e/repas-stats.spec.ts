@@ -34,6 +34,26 @@ test.describe('onglet Repas', () => {
     expect(writes[0]!.data.days['2026-11-22']).toBeDefined(); // les autres jours sont conservés
   });
 
+  test('relire pendant un enregistrement lent ne fait pas disparaître la saisie', async ({ signedIn: page, gh }) => {
+    gh.putDelayMs = 1500;
+    await page.click('[data-meal=lunch] [data-by=me]');
+    await expect(page.locator('#save-state')).toHaveText('Enregistrement…');
+    // Deuxième saisie et retour au premier plan pendant le premier envoi.
+    await page.click('[data-meal=dinner] [data-by=other]');
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await expect.poll(() => gh.putsFor('meals.json').length, { timeout: 8000 }).toBe(2);
+    await expect(page.locator('#save-state')).toHaveText('Enregistré');
+    await expect(page.locator('[data-meal=lunch] [data-by=me]')).toHaveAttribute('aria-pressed', 'true');
+    expect(gh.putsFor('meals.json').at(-1)!.data.days['2026-11-28']).toEqual({ lunch: { by: 'me' }, dinner: { by: 'other' } });
+  });
+
+  test('app restée ouverte la nuit : Repas passe au nouveau jour', async ({ signedIn: page }) => {
+    await expect(page.locator('.day[data-day="2026-11-28"]')).toHaveAttribute('aria-selected', 'true');
+    await page.clock.setFixedTime(new Date('2026-11-29T09:00:00+01:00'));
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await expect(page.locator('.day[data-day="2026-11-29"]')).toHaveAttribute('aria-selected', 'true');
+  });
+
   test('navigation dans la semaine, jours futurs désactivés', async ({ signedIn: page }) => {
     await expect(page.locator('#week-label')).toHaveText('23 – 29 novembre');
     await expect(page.locator('.day[data-day="2026-11-29"]')).toBeDisabled();

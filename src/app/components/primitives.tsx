@@ -1,6 +1,6 @@
 // Éléments d'interface réutilisables.
 import type { ComponentChildren } from 'preact';
-import { useLayoutEffect, useRef } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Task } from '../../core/types.ts';
 import { GLYPHS, type GlyphName } from './Icons.tsx';
 
@@ -213,13 +213,14 @@ export function Sheet({ id, open, onClosed, labelledBy, children }: {
 export function DurationPicker({ value, onChange, quick, label = 'Temps passé', optional = true }: {
   value: number | null; onChange: (v: number | null) => void; quick: readonly number[]; label?: string; optional?: boolean;
 }) {
-  const custom = value !== null && !quick.includes(value);
+  // Texte saisi gardé tel quel : « 5 » puis « 50 » passe par une durée rapide, le champ ne doit pas se vider.
+  const [text, setText] = useState('');
   return (
     <fieldset class="duration">
       <legend class="when-label">{label}{optional ? ' (facultatif)' : ''}</legend>
       <div class="duration-chips" role="group" aria-label={label}>
         {quick.map((m) => (
-          <button type="button" key={m} class="dchip" aria-pressed={value === m} onClick={() => onChange(value === m ? null : m)}>
+          <button type="button" key={m} class="dchip" aria-pressed={value === m} onClick={() => { setText(''); onChange(value === m ? null : m); }}>
             {m < 60 ? `${m} min` : m % 60 ? `${Math.floor(m / 60)} h ${m % 60}` : `${m / 60} h`}
           </button>
         ))}
@@ -227,10 +228,15 @@ export function DurationPicker({ value, onChange, quick, label = 'Temps passé',
       <label class="duration-custom">
         <span>Autre</span>
         <input type="text" inputMode="numeric" enterKeyHint="done" class="duration-input" placeholder="min" aria-label={`${label} en minutes`}
-          value={custom ? String(value) : ''}
+          value={text}
           onInput={(e) => {
-            const n = Number.parseInt(e.currentTarget.value, 10);
-            onChange(Number.isFinite(n) && n > 0 ? Math.min(n, 1440) : null);
+            const digits = e.currentTarget.value.replace(/\D/g, '').slice(0, 5);
+            const n = digits ? Math.min(Number(digits), 1440) : 0;
+            const next = digits ? String(n) : '';
+            // Caractère refusé : l'état ne change pas, il faut remettre le champ d'accord avec lui.
+            e.currentTarget.value = next;
+            setText(next);
+            onChange(n > 0 ? n : null);
           }} />
         <span>min</span>
       </label>

@@ -3,7 +3,7 @@ import { parseLink, type LinkTarget } from '../core/links.ts';
 import { flushMeals, load, refreshNotif } from './actions.ts';
 import { lastTab, rememberTab } from './navigation.ts';
 import { setBadge } from './services/push.ts';
-import { appBadge, loadStatus, openPoolTaskId, openTaskId, pendingLink, pool, poolStatus, refreshToday, selectedDay, tab, TAB_TITLES, tabDirection, tasks, today, token } from './state.ts';
+import { appBadge, loadStatus, openPoolTaskId, openTaskId, pendingLink, readingOpen, pool, poolStatus, refreshToday, selectedDay, tab, TAB_TITLES, tabDirection, tasks, today, token } from './state.ts';
 import { PullToRefresh, TabBar, TitleBar } from './components/Chrome.tsx';
 import { MaisonView } from './components/MaisonView.tsx';
 import { EquipmentSheet, OperationSheet, PiscineView, PoolTaskSheet, ReadingSheet } from './components/PiscineView.tsx';
@@ -33,7 +33,10 @@ function openLink(link: LinkTarget): boolean {
   }
   if (!pool.value) return false;
   // Une tâche d'entretien redevenue « rien à faire » n'est pas ouverte : l'onglet suffit.
-  if (poolStatus.value?.tasks.some((t) => t.id === id && t.level !== 'ok')) openPoolTaskId.value = id;
+  if (poolStatus.value?.tasks.some((t) => t.id === id && t.level !== 'ok')) {
+    // Le relevé demande une température : sa propre feuille, pas « Marquer comme fait ».
+    if (id === 'releve') readingOpen.value = true; else openPoolTaskId.value = id;
+  }
   return true;
 }
 

@@ -19,7 +19,13 @@ export const token = signal<string | null>(storage.get(KEYS.token));
 export const client = computed(() => (token.value ? new GitHubClient(token.value) : null));
 
 export const today = signal<ISODate>(todayIn(CONFIG.timeZone));
-export const refreshToday = () => { today.value = todayIn(CONFIG.timeZone); };
+/** Nouveau jour alors que l'app est restée en mémoire : l'onglet Repas suit, s'il était sur « Aujourd'hui ». */
+export const refreshToday = () => {
+  const now = todayIn(CONFIG.timeZone);
+  if (now === today.value) return;
+  if (selectedDay.value === today.value) selectedDay.value = now;
+  today.value = now;
+};
 
 export const tasks = signal<TasksDoc | null>(storage.getJson(KEYS.tasks, parseTasksDoc));
 export const meals = signal<MealsDoc>(storage.getJson(KEYS.meals, parseMealsDoc) ?? emptyMeals());

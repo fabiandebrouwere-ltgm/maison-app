@@ -7,7 +7,7 @@ PWA personnelle installée sur iPhone, trois onglets :
 - **Piscine** : temps passé à l'entretien (par semaine, mois, année), température de l'eau (estimée d'après la météo, recalée par les relevés au thermomètre), programme d'entretien avec urgence progressive (possible, à faire d'ici X jours, au plus vite), pompe et lampe UV, alertes gel, canicule et vent, prévisions 7 jours.
 - **Statistiques** : part des repas Foodbag préparés par moi, part des repas préparés par moi (N.A. exclus), répartition par repas.
 
-Notifications push : 14 jours avant chaque échéance, le jour même, puis tous les 3 jours en cas de retard ; Foodbag le lundi vers 19 h et le mardi vers 18 h.
+Notifications push : 14 jours avant chaque échéance, le jour même, puis tous les 3 jours en cas de retard ; Foodbag le lundi vers 19 h et le mardi vers 18 h. GitHub retarde souvent les passages : un rappel manqué part au passage suivant, entre 8 h et 22 h, jamais la nuit.
 Toucher une notification ouvre directement la tâche concernée (feuille « Marquer comme fait »), via un lien
 `#onglet/tache/<id>` ou `#piscine/entretien/<id>` (`src/core/links.ts`). L'icône de l'app affiche une pastille avec le
 nombre de choses en retard ou à faire aujourd'hui (`src/core/badge.ts`), mise à jour à chaque notification et à l'ouverture.

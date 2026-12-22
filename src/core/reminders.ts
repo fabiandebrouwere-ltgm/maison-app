@@ -48,10 +48,18 @@ export function planMonthly(doc: TasksDoc, state: NotifyState, today: ISODate, a
   return { notifications, state: keep };
 }
 
-/** Fenêtre d'envoi d'un créneau hebdo : les tâches planifiées GitHub peuvent avoir du retard. */
-export const WEEKLY_WINDOW_HOURS = 3;
+/**
+ * Aucune notification la nuit : GitHub retarde les passages, parfois jusqu'à 3 h du matin.
+ * Ce qui est dû part au premier passage entre 8 h et 22 h (heure de Bruxelles).
+ */
+export const FIRST_SEND_HOUR = 8;
+export const LAST_SEND_HOUR = 22;
+export const canSendAt = (hour: number): boolean => hour >= FIRST_SEND_HOUR && hour < LAST_SEND_HOUR;
 
-/** Tâches hebdomadaires : un rappel par créneau de `remindAt`, une seule fois. */
+/**
+ * Tâches hebdomadaires : un rappel par créneau de `remindAt`, une seule fois. Un créneau manqué est rattrapé
+ * au passage suivant, jusqu'au créneau d'après ou à la fin du jour de l'échéance.
+ */
 export function planWeekly(doc: TasksDoc, state: NotifyState, now: Now, appUrl: string): Plan {
   const notifications: PushMessage[] = [];
   const keep: NotifyState = {};
@@ -60,13 +68,17 @@ export function planWeekly(doc: TasksDoc, state: NotifyState, now: Now, appUrl: 
   for (const t of doc.tasks) {
     if (!isWeekly(t)) continue;
     const due = weeklyDue(t.due, now.date);
-    for (const slot of t.remindAt) {
-      const slotDate = shiftDays(due, slot.weekday - t.dueWeekday);
+    const slots = t.remindAt
+      // Le créneau précède toujours l'échéance (samedi pour un mardi : 3 jours avant).
+      .map((slot) => ({ ...slot, date: shiftDays(due, -((t.dueWeekday - slot.weekday + 7) % 7)) }))
+      .sort((a, b) => a.date.localeCompare(b.date) || a.hour - b.hour);
+    const started = slots.filter((s) => s.date < now.date || (s.date === now.date && s.hour <= now.hour));
+    const latest = started.at(-1);
+    for (const slot of slots) {
       const key = `${t.id}|${due}|${slot.weekday}`;
       if (state[key]) { keep[key] = state[key]; continue; }
-      const inWindow = now.date === slotDate && now.hour >= slot.hour && now.hour <= slot.hour + WEEKLY_WINDOW_HOURS;
-      if (!inWindow) continue;
-      const body = slotDate === due ? 'Dernier rappel : à faire avant ce soir.' : `À faire avant ${t.dueLabel ?? numericDate(due)}.`;
+      if (slot !== latest) continue;
+      const body = slot.date === due ? 'Dernier rappel : à faire avant ce soir.' : now.date === due ? 'À faire avant ce soir.' : `À faire avant ${t.dueLabel ?? numericDate(due)}.`;
       notifications.push({ title: t.name, body, tag: t.id, url: `${appUrl}#repas` });
       keep[key] = { sent: now.date };
     }
@@ -79,15 +91,10 @@ export function planWeekly(doc: TasksDoc, state: NotifyState, now: Now, appUrl: 
   return { notifications, state: keep };
 }
 
-/** Les rappels mensuels partent le matin ; les créneaux du soir ne servent qu'aux tâches hebdo. */
-export const MORNING_LIMIT_HOUR = 12;
-
 export function planAll(doc: TasksDoc, state: NotifyState, now: Now, appUrl: string): Plan {
-  const weeklyIds = new Set(doc.tasks.filter(isWeekly).map((t) => t.id));
-  const isWeeklyKey = (k: string) => weeklyIds.has(k.split('|')[0] ?? '');
-  const monthly = now.hour < MORNING_LIMIT_HOUR
-    ? planMonthly(doc, state, now.date, appUrl)
-    : { notifications: [], state: Object.fromEntries(Object.entries(state).filter(([k]) => !isWeeklyKey(k))) };
+  // La nuit : rien n'est envoyé ni oublié, le passage suivant s'en charge.
+  if (!canSendAt(now.hour)) return { notifications: [], state };
+  const monthly = planMonthly(doc, state, now.date, appUrl);
   const weekly = planWeekly(doc, state, now, appUrl);
   return {
     notifications: [...monthly.notifications, ...weekly.notifications],

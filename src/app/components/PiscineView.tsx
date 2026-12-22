@@ -54,7 +54,10 @@ const swipeDone = (t: Row) => {
 };
 
 const openRow = (t: Row) => {
-  if (t.taskId) openTaskId.value = t.taskId; else openPoolTaskId.value = t.id;
+  if (t.taskId) openTaskId.value = t.taskId;
+  // Le relevé demande une température : sa propre feuille, pas « Marquer comme fait ».
+  else if (t.id === 'releve') readingOpen.value = true;
+  else openPoolTaskId.value = t.id;
 };
 
 const chipText = (t: PoolTask) => {

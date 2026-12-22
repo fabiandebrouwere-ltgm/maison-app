@@ -11,9 +11,13 @@ export function Toast() {
 
   const hide = () => {
     clearTimeout(timer.current);
+    const id = toast.peek()?.id;
     if (reducedMotion()) { setShown(null); toast.value = null; return; }
     setLeaving(true);
-    setTimeout(() => { setShown(null); setLeaving(false); toast.value = null; }, 220);
+    // Même minuterie : un message arrivé pendant la sortie l'annule, il ne doit pas disparaître avec l'ancien.
+    timer.current = setTimeout(() => {
+      if (toast.peek()?.id !== id) return;
+      setShown(null); setLeaving(false); toast.value = null; }, 220);
   };
 
   useEffect(() => {

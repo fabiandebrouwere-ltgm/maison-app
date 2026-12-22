@@ -20,7 +20,7 @@ import { badgeCount } from '../src/core/badge.ts';
 import { CONFIG } from '../src/core/config.ts';
 import { localNow } from '../src/core/dates.ts';
 import { evaluatePool, mergeWeather } from '../src/core/pool.ts';
-import { planAll, planPool } from '../src/core/reminders.ts';
+import { canSendAt, planAll, planPool } from '../src/core/reminders.ts';
 import type { PoolTask } from '../src/core/pool.ts';
 import type { NotifyState, PushMessage, PushSubscriptionRecord, WeatherDoc } from '../src/core/types.ts';
 import { parsePoolDoc, parseSubscriptions, parseTasksDoc, parseWeatherDoc } from '../src/core/validate.ts';
@@ -109,9 +109,12 @@ export async function run({ dataDir, env, send, fetchJson = defaultFetchJson, lo
       }
       const status = evaluatePool(pool, weather, now.date);
       if (status.water.today !== null) log(`Eau estimée : ${status.water.today} °C (${status.water.confidence}).`);
-      const poolPlan = planPool(status.tasks, state, now.date, CONFIG.appUrl);
-      plan.notifications.push(...poolPlan.notifications);
-      plan.state = { ...Object.fromEntries(Object.entries(plan.state).filter(([k]) => !k.startsWith('pool|'))), ...poolPlan.state };
+      // La nuit, la météo est enregistrée mais l'état des rappels ne bouge pas : ils partiront au passage de jour suivant.
+      if (canSendAt(now.hour)) {
+        const poolPlan = planPool(status.tasks, state, now.date, CONFIG.appUrl);
+        plan.notifications.push(...poolPlan.notifications);
+        plan.state = { ...Object.fromEntries(Object.entries(plan.state).filter(([k]) => !k.startsWith('pool|'))), ...poolPlan.state };
+      }
       poolTasks = status.tasks;
     }
     // Chaque notification met aussi à jour la pastille de l'icône.

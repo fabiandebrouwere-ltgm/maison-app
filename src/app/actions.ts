@@ -46,12 +46,31 @@ export function signOut(): void {
 
 // ---------- chargement ----------
 
+/**
+ * Écritures en cours et passées, par fichier : une lecture commencée avant une écriture rapporte une version périmée,
+ * qui ne doit pas remplacer à l'écran ce qui vient d'être enregistré.
+ */
+const activity = { tasks: { seq: 0, active: 0 }, pool: { seq: 0, active: 0 } };
+
+async function writing<T>(kind: keyof typeof activity, write: () => Promise<T>): Promise<T> {
+  const a = activity[kind];
+  a.seq++;
+  a.active++;
+  try { return await write(); } finally { a.active--; a.seq++; }
+}
+
+let loadRun = 0;
+let lastApplied = 0;
+
 export async function load(): Promise<void> {
   const c = client.value;
   if (!c) return;
   refreshToday();
+  const run = ++loadRun;
   try {
     await flushMeals();
+    const before = { tasks: activity.tasks.seq, pool: activity.pool.seq, meals: mealEditSeq };
+    const fresh = (kind: keyof typeof activity) => activity[kind].active === 0 && activity[kind].seq === before[kind];
     const [t, m, s, v, p, w] = await Promise.all([
       c.readJson(CONFIG.paths.tasks, parseTasksDoc),
       c.readJson(CONFIG.paths.meals, parseMealsDoc),
@@ -60,18 +79,22 @@ export async function load(): Promise<void> {
       c.readJson(CONFIG.paths.pool, parsePoolDoc),
       c.readJson(CONFIG.paths.weather, parseWeatherDoc),
     ]);
+    // Déconnexion pendant la lecture, ou lecture plus récente déjà affichée : résultat ignoré.
+    if (client.value !== c || run < lastApplied) return;
+    lastApplied = run;
+    const editedDays = [...mealEdits].filter(([, seq]) => seq > before.meals).map(([d]) => d);
     batch(() => {
-      tasks.value = t.data;
-      meals.value = mergeDays(m.data, meals.value, pendingDays);
+      if (fresh('tasks')) tasks.value = t.data;
+      meals.value = mergeDays(m.data, meals.value, new Set([...pendingDays, ...editedDays]));
       subscriptions.value = s.data;
       if (v.data) vapidKey.value = v.data;
-      pool.value = p.data;
+      if (fresh('pool')) pool.value = p.data;
       weather.value = w.data;
       loadStatus.value = { text: '', error: false, at: new Date() };
     });
-    storage.setJson(KEYS.pool, p.data);
+    storage.setJson(KEYS.pool, pool.value);
     storage.setJson(KEYS.weather, w.data);
-    storage.setJson(KEYS.tasks, t.data);
+    storage.setJson(KEYS.tasks, tasks.value);
     storage.setJson(KEYS.meals, meals.value);
     if (v.data) storage.set(KEYS.vapid, v.data);
   } catch (e) {
@@ -100,7 +123,7 @@ export async function markTaskDone(id: string, date: ISODate, minutes?: number):
   const optimistic = markDone(doc, id, date);
   batch(() => { tasks.value = optimistic; setSaving(id, true); listMoveTick.value++; });
   try {
-    const saved = await requireClient().updateJson(CONFIG.paths.tasks, parseTasksDoc, (cur) => markDone(cur, id, date), `App : ${id} fait le ${date}`);
+    const saved = await writing('tasks', () => requireClient().updateJson(CONFIG.paths.tasks, parseTasksDoc, (cur) => markDone(cur, id, date), `App : ${id} fait le ${date}`));
     tasks.value = saved;
     storage.setJson(KEYS.tasks, saved);
     const next = saved.tasks.find((t) => t.id === id)?.due ?? '';
@@ -125,7 +148,7 @@ export async function markTaskDone(id: string, date: ISODate, minutes?: number):
 async function undoTask(id: string, name: string, before: { lastDone: ISODate | null; due: ISODate }, logId: string | null = null) {
   setSaving(id, true);
   try {
-    const saved = await requireClient().updateJson(CONFIG.paths.tasks, parseTasksDoc, (cur) => restore(cur, id, before), `App : annulation pour ${id}`);
+    const saved = await writing('tasks', () => requireClient().updateJson(CONFIG.paths.tasks, parseTasksDoc, (cur) => restore(cur, id, before), `App : annulation pour ${id}`));
     if (logId) await savePool((p) => removeLogEntry(p, logId), `App : piscine, annulation du temps pour ${id}`);
     batch(() => { tasks.value = saved; listMoveTick.value++; });
     storage.setJson(KEYS.tasks, saved);
@@ -140,6 +163,9 @@ async function undoTask(id: string, name: string, before: { lastDone: ISODate | 
 // ---------- repas (saisies groupées, envoyées après une courte pause) ----------
 
 const pendingDays = new Set<ISODate>();
+/** Numéro d'ordre de la dernière saisie de chaque jour (voir load). */
+const mealEdits = new Map<ISODate, number>();
+let mealEditSeq = 0;
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
 export const MEALS_SAVE_DELAY_MS = 1200;
 
@@ -148,6 +174,7 @@ function updateMeal(date: ISODate, key: MealKey, change: (cur: ReturnType<typeof
   meals.value = setMeal(meals.value, date, key, change(cur));
   storage.setJson(KEYS.meals, meals.value);
   pendingDays.add(date);
+  mealEdits.set(date, ++mealEditSeq);
   mealsSaveState.value = '';
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => void flushMeals(), MEALS_SAVE_DELAY_MS);
@@ -156,8 +183,17 @@ function updateMeal(date: ISODate, key: MealKey, change: (cur: ReturnType<typeof
 export const chooseMeal = (date: ISODate, key: MealKey, by: By) => updateMeal(date, key, (cur) => chooseBy(cur, by));
 export const toggleMealFoodbag = (date: ISODate, key: MealKey) => updateMeal(date, key, (cur) => toggleFoodbag(cur));
 
-export async function flushMeals(): Promise<void> {
+/** Un seul envoi à la fois : deux envois croisés pourraient remettre une ancienne saisie par-dessus la nouvelle. */
+let flushing: Promise<void> | null = null;
+
+export function flushMeals(): Promise<void> {
   clearTimeout(saveTimer);
+  if (flushing) return flushing.then(flushMeals);
+  flushing = sendMeals().finally(() => { flushing = null; });
+  return flushing;
+}
+
+async function sendMeals(): Promise<void> {
   const c = client.value;
   if (!pendingDays.size || !c) return;
   const dates = [...pendingDays].sort();
@@ -227,7 +263,7 @@ const requirePool = (p: PoolDoc | null): PoolDoc => {
 };
 
 async function savePool(change: (p: PoolDoc) => PoolDoc, message: string): Promise<PoolDoc> {
-  const saved = await requireClient().updateJson(CONFIG.paths.pool, parsePoolDoc, (cur) => change(requirePool(cur)), message);
+  const saved = await writing('pool', () => requireClient().updateJson(CONFIG.paths.pool, parsePoolDoc, (cur) => change(requirePool(cur)), message));
   const doc = requirePool(saved);
   pool.value = doc;
   storage.setJson(KEYS.pool, doc);
@@ -338,7 +374,8 @@ export async function removePoolLogEntry(id: string, withUndo = true): Promise<v
   try {
     await savePool((p) => removeLogEntry(p, id), `App : piscine, suppression d'une opération (${entry.label})`);
     showToast(`${entry.label} (${formatMinutes(entry.minutes)}) supprimé.`, withUndo
-      ? { action: { label: 'Annuler', run: () => void savePool((p) => addLogEntry(p, entry), `App : piscine, rétablissement (${entry.label})`).then(() => showToast('Rétabli.')) } }
+      ? { action: { label: 'Annuler', run: () => void savePool((p) => addLogEntry(p, entry), `App : piscine, rétablissement (${entry.label})`).then(() => showToast('Rétabli.'))
+        .catch((e) => showToast(`Rétablissement impossible. ${explainError(e)}`, { error: true })) } }
       : {});
   } catch (e) {
     pool.value = before;

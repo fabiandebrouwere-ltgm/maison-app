@@ -37,6 +37,19 @@ test.describe('temps passé à la piscine', () => {
     expect(gh.putsFor('pool.json')[0]!.data.log[0].taskId).toBeUndefined();
   });
 
+  test('durée tapée chiffre par chiffre, même en passant par une durée rapide', async ({ signedIn: page }) => {
+    await page.click('#add-operation');
+    await settle(page);
+    const input = page.locator('#operation-sheet .duration-input');
+    for (const v of ['50', '100', '150']) {
+      await input.fill('');
+      await input.pressSequentially(v);
+      await expect(input).toHaveValue(v);
+    }
+    await page.click('#operation-sheet .duration-chips:not(.suggestions) .dchip:has-text("30 min")');
+    await expect(input).toHaveValue('');
+  });
+
   test('remplacement de la lampe UV 75 W : durée notée dans le journal piscine', async ({ signedIn: page, gh }) => {
     await page.click('#ok-tasks summary');
     await page.click('#ok-tasks [data-task="task-uv-piscine"] .row-link');

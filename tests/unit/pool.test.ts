@@ -106,6 +106,8 @@ describe("programme d'entretien", () => {
     const off = pool({ equipment: { pump: 'off', uv: 'off' } });
     expect(task(evaluatePool(off, weather({}), TODAY), 'pompe')).toMatchObject({ level: 'soon', name: 'Relancer la pompe (4 h/jour)', sets: { pump: '4h' } });
     expect(task(evaluatePool(off, weather({}, { 2: { tMin: -2 } }), TODAY), 'pompe').level).toBe('ok');
+    // Gel dans 3 jours : relancer maintenant ferait aussitôt conseiller de couper.
+    expect(task(evaluatePool(off, weather({}, { 3: { tMin: -2 } }), TODAY), 'pompe').level).toBe('ok');
   });
 
   it("printemps : l'eau va passer 12 °C → pompe en continu, UV, filtre", () => {
@@ -139,6 +141,15 @@ describe("programme d'entretien", () => {
     const s = evaluatePool(pool(), weather({}, { 1: { gustMax: 82 } }), TODAY);
     expect(task(s, 'mobilier')).toMatchObject({ level: 'urgent' });
     expect(s.alerts.find((a) => a.kind === 'wind')!.text).toBe('Vent fort demain : rafales à 82 km/h');
+  });
+
+  it('mobilier rangé : plus rien à faire pour ce coup de vent, mais bien pour le suivant', () => {
+    const wind = weather({}, { [-20]: { gustMax: 80 }, 1: { gustMax: 82 }, 2: { gustMax: 70 } });
+    const level = (done: string, today = TODAY) => task(evaluatePool(pool({ done: { mobilier: done } }), wind, today), 'mobilier').level;
+    expect(level(TODAY)).toBe('ok');
+    expect(level(shiftDays(TODAY, -2))).toBe('ok'); // rangé dès l'annonce
+    expect(level(shiftDays(TODAY, -2), shiftDays(TODAY, 2))).toBe('ok'); // deuxième jour du même épisode
+    expect(level(shiftDays(TODAY, -20))).toBe('urgent'); // épisode précédent
   });
 
   it('sans météo : pas de plantage', () => {

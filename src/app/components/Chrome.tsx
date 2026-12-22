@@ -124,13 +124,22 @@ export function PullToRefresh() {
       setPull(0);
       running = false;
     };
+    // Geste interrompu par iOS (appel, centre de contrôle…) : on range l'indicateur sans actualiser.
+    const cancel = () => {
+      if (y0 === null) return;
+      y0 = null;
+      setBack(true);
+      setPull(0);
+    };
     window.addEventListener('touchstart', start, { passive: true });
     window.addEventListener('touchmove', move, { passive: true });
     window.addEventListener('touchend', end);
+    window.addEventListener('touchcancel', cancel);
     return () => {
       window.removeEventListener('touchstart', start);
       window.removeEventListener('touchmove', move);
       window.removeEventListener('touchend', end);
+      window.removeEventListener('touchcancel', cancel);
     };
   }, []);
   const y = busy ? 20 : Math.min(pull, 110) * 0.6 - 40;
