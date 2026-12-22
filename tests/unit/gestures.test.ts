@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { sheetDragIntent } from '../../src/app/gestures.ts';
 import { lockAxis, neighbourTab, rowOffset, rowSwipeCommits, tabDelta, tabSwipeDirection } from '../../src/app/gestures.ts';
 import { reloadDecision } from '../../src/app/update.ts';
 
@@ -49,5 +50,14 @@ describe('nouvelle version', () => {
     expect(reloadDecision({ ...base, interacted: true })).toBe('later');
     expect(reloadDecision({ ...base, sheetOpen: true })).toBe('later');
     expect(reloadDecision({ ...base, msSinceVisible: 5000 })).toBe('later');
+  });
+});
+
+describe('fermer une feuille en glissant son contenu', () => {
+  it('seulement un geste franc vers le bas', () => {
+    expect(sheetDragIntent(0, 4)).toBe('wait'); // doigt qui tremble sur un bouton
+    expect(sheetDragIntent(2, 9)).toBe('drag');
+    expect(sheetDragIntent(0, -9)).toBe('no');
+    expect(sheetDragIntent(12, 8)).toBe('no');
   });
 });

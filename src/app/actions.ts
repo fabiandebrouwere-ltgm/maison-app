@@ -59,6 +59,9 @@ async function writing<T>(kind: keyof typeof activity, write: () => Promise<T>):
   try { return await write(); } finally { a.active--; a.seq++; }
 }
 
+/** Données relues identiques : on garde l'objet affiché, donc aucun rendu inutile à chaque retour dans l'app. */
+const keepIfSame = <T>(shown: T, read: T): T => (JSON.stringify(shown) === JSON.stringify(read) ? shown : read);
+
 let loadRun = 0;
 let lastApplied = 0;
 
@@ -84,12 +87,12 @@ export async function load(): Promise<void> {
     lastApplied = run;
     const editedDays = [...mealEdits].filter(([, seq]) => seq > before.meals).map(([d]) => d);
     batch(() => {
-      if (fresh('tasks')) tasks.value = t.data;
-      meals.value = mergeDays(m.data, meals.value, new Set([...pendingDays, ...editedDays]));
-      subscriptions.value = s.data;
+      if (fresh('tasks')) tasks.value = keepIfSame(tasks.value, t.data);
+      meals.value = keepIfSame(meals.value, mergeDays(m.data, meals.value, new Set([...pendingDays, ...editedDays])));
+      subscriptions.value = keepIfSame(subscriptions.value, s.data);
       if (v.data) vapidKey.value = v.data;
-      if (fresh('pool')) pool.value = p.data;
-      weather.value = w.data;
+      if (fresh('pool')) pool.value = keepIfSame(pool.value, p.data);
+      weather.value = keepIfSame(weather.value, w.data);
       loadStatus.value = { text: '', error: false, at: new Date() };
     });
     storage.setJson(KEYS.pool, pool.value);

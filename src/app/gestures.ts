@@ -45,3 +45,12 @@ export function rowOffset(dx: number, width: number): number {
   const max = width * 0.7;
   return -dx <= max ? dx : -(max + (-dx - max) * 0.25);
 }
+
+/**
+ * Contenu d'une feuille déjà en haut : glisser vers le bas la ferme ('drag'), tout autre sens est laissé
+ * au défilement ('no'). 'wait' : un doigt qui tremble en touchant un bouton n'est pas un glissé.
+ */
+export function sheetDragIntent(dx: number, dy: number): 'wait' | 'drag' | 'no' {
+  if (Math.hypot(dx, dy) < 6) return 'wait';
+  return dy > 0 && dy > Math.abs(dx) ? 'drag' : 'no';
+}

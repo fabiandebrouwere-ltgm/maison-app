@@ -55,6 +55,22 @@ test.describe('onglets', () => {
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
   });
 
+  test('chaque onglet garde sa position ; un raccourci ouvre en haut', async ({ signedIn: page }) => {
+    const y = () => page.evaluate(() => Math.round(window.scrollY));
+    await page.click('.tab[data-tab=piscine]');
+    await page.evaluate(() => window.scrollTo(0, 300));
+    await page.click('.tab[data-tab=stats]');
+    await expect(page.locator('#large-title')).toHaveText('Statistiques');
+    expect(await y()).toBe(0);
+    await page.evaluate(() => window.scrollTo(0, 120));
+    await page.click('.tab[data-tab=piscine]');
+    await expect(page.locator('#large-title')).toHaveText('Piscine');
+    expect(await y()).toBe(300);
+    await page.click('#time-week');
+    await expect(page.locator('#pool-time')).toBeVisible();
+    expect(await y()).toBe(0);
+  });
+
   test('l\'app rouvre le dernier onglet ; un lien garde la priorité', async ({ signedIn: page }) => {
     await page.click('.tab[data-tab=repas]');
     await expect(page.locator('#large-title')).toHaveText('Repas');
@@ -101,6 +117,60 @@ test.describe('balayer une ligne pour « Fait »', () => {
   test('le relevé ne se balaie pas : il faut saisir la température', async ({ signedIn: page }) => {
     await page.click('.tab[data-tab=piscine]');
     await expect(page.locator('.pool-tasks [data-task=releve]')).not.toHaveClass(/swipe-row/);
+  });
+});
+
+test('sélecteur : le curseur glisse vers le choix', async ({ signedIn: page }) => {
+  await page.click('.tab[data-tab=stats]');
+  const thumb = page.locator('#period .seg-thumb');
+  expect(await thumb.evaluate((e) => getComputedStyle(e).transitionProperty)).toBe('transform');
+});
+
+test.describe('feuilles', () => {
+  /** Glissé tactile réel (protocole Chrome) : passe par la reconnaissance de gestes du navigateur. */
+  async function drag(page: Page, x: number, y: number, dy: number, release = true) {
+    const cdp = await page.context().newCDPSession(page);
+    const send = (type: string, py?: number) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: py === undefined ? [] : [{ x, y: py }] } as never);
+    await send('touchStart', y);
+    for (let i = 1; i <= 10; i++) { await send('touchMove', y + (dy * i) / 10); await page.waitForTimeout(16); }
+    if (release) await send('touchEnd');
+    return () => send('touchEnd');
+  }
+
+  test('glisser le contenu vers le bas ferme la feuille, sans toucher le bouton de départ', async ({ signedIn: page, gh }) => {
+    await page.click('#hero [data-open]');
+    await settle(page, 600);
+    await expect(page.locator('html')).toHaveClass(/receded/);
+    const b = (await page.locator('#sheet-done').boundingBox())!;
+    const x = b.x + b.width / 2; const y = b.y + b.height / 2;
+    // Petit geste : la feuille revient.
+    await drag(page, x, y, 40);
+    await settle(page);
+    await expect(page.locator('#task-sheet')).toHaveAttribute('open', '');
+    // En cours de geste : le fond suit le doigt.
+    const release = await drag(page, x, y - 200, 220, false);
+    expect(await page.evaluate(() => Number(document.documentElement.style.getPropertyValue('--sheet-p')))).toBeGreaterThan(0.2);
+    await release();
+    await expect(page.locator('#task-sheet')).not.toHaveAttribute('open', '');
+    await expect(page.locator('html')).not.toHaveClass(/receded|locked|sheet-drag/);
+    expect(gh.puts).toHaveLength(0);
+  });
+
+  test('l\'écran recule autour de son centre, même défilé', async ({ signedIn: page }) => {
+    await page.click('.tab[data-tab=piscine]');
+    await page.evaluate(() => window.scrollTo(0, 300));
+    await expect(page.locator('#navbar')).toHaveClass(/show/);
+    await settle(page);
+    const box = (sel: string) => page.locator(sel).evaluate((e) => { const r = e.getBoundingClientRect(); return { cx: r.x + r.width / 2, y: r.y, w: r.width }; });
+    const before = { nav: await box('#navbar'), tabs: await box('#tabbar') };
+    await page.click('#navbar button');
+    await settle(page, 700);
+    const after = { nav: await box('#navbar'), tabs: await box('#tabbar') };
+    for (const k of ['nav', 'tabs'] as const) {
+      expect(after[k].w / before[k].w).toBeCloseTo(0.95, 2);
+      expect(Math.abs(after[k].cx - before[k].cx)).toBeLessThan(1);
+      expect(Math.abs(after[k].y - (422 + (before[k].y - 422) * 0.95))).toBeLessThan(1);
+    }
   });
 });
 

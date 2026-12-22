@@ -1,10 +1,10 @@
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import { parseLink, type LinkTarget } from '../core/links.ts';
 import { flushMeals, load, refreshNotif } from './actions.ts';
-import { lastTab, rememberTab } from './navigation.ts';
+import { lastTab, leaveTab, rememberTab, savedPosition } from './navigation.ts';
 import { setBadge } from './services/push.ts';
 import { appBadge, loadStatus, openPoolTaskId, openTaskId, pendingLink, readingOpen, pool, poolStatus, refreshToday, selectedDay, tab, TAB_TITLES, tabDirection, tasks, today, token } from './state.ts';
-import { PullToRefresh, TabBar, TitleBar } from './components/Chrome.tsx';
+import { NavBar, PullToRefresh, TabBar, TitleBar } from './components/Chrome.tsx';
 import { MaisonView } from './components/MaisonView.tsx';
 import { EquipmentSheet, OperationSheet, PiscineView, PoolTaskSheet, ReadingSheet } from './components/PiscineView.tsx';
 import { RepasView } from './components/RepasView.tsx';
@@ -21,6 +21,7 @@ import { reducedMotion } from './components/primitives.tsx';
  */
 function openLink(link: LinkTarget): boolean {
   tabDirection.value = 0;
+  if (link.tab !== tab.value) leaveTab(link.tab, true);
   tab.value = link.tab;
   if (!link.open) return true;
   // L'adresse redevient #onglet : un nouveau toucher sur la même notification sera de nouveau détecté.
@@ -92,12 +93,14 @@ function Shell() {
   const loaded = !!tasks.value;
   useEffect(() => { if (loaded) void setBadge(badge); }, [badge, loaded]);
 
-  // Changement d'onglet : titre, défilement, envoi des repas en attente.
+  // Avant l'affichage, pour ne pas voir l'onglet sauter d'une position à l'autre.
+  useLayoutEffect(() => { window.scrollTo(0, savedPosition(current)); }, [current]);
+
+  // Changement d'onglet : titre, envoi des repas en attente.
   useEffect(() => {
     // Lien de notification encore en attente des données : abandonné si on a changé d'onglet entre-temps.
     if (pendingLink.value && pendingLink.value.tab !== tab.value) pendingLink.value = null;
     document.title = current === 'maison' ? 'Maison' : `${TAB_TITLES[current]} – Maison`;
-    window.scrollTo(0, 0);
     if (current === 'repas' && selectedDay.value > today.value) selectedDay.value = today.value;
     if (current !== 'repas') void flushMeals();
     rememberTab(current);
@@ -117,6 +120,7 @@ function Shell() {
   return (
     <>
       <PullToRefresh />
+      <NavBar />
       <main id="app" class="app" ref={main}>
         <TitleBar />
         {current === 'maison' && <MaisonView />}

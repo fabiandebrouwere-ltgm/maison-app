@@ -88,7 +88,8 @@ function TaskList({ items }: { items: MonthlyTask[] }) {
     const animate = tick !== lastTick.current && !reducedMotion();
     const next = new Map<string, number>();
     rows.forEach((el) => {
-      const top = el.getBoundingClientRect().top;
+      // Position dans la liste, pas à l'écran : ni le défilement ni le recul derrière une feuille ne la faussent.
+      const top = el.offsetTop;
       const key = el.dataset.key ?? '';
       next.set(key, top);
       if (!animate) return;

@@ -6,6 +6,7 @@ import { LEVEL_LABEL, PUMP_LABEL, UV_LABEL, type Level, type PoolStatus, type Po
 import { frequencyLabel, isMonthly, isPoolTask, leadDaysOf, statusOf } from '../../core/tasks.ts';
 import type { MonthlyTask, PumpMode, UvMode } from '../../core/types.ts';
 import { addPoolOperation, completePoolTask, markTaskDone, recordReading, refreshWeather, setEquipment } from '../actions.ts';
+import { leaveTab } from '../navigation.ts';
 import { formatMinutes, POOL_OPERATION_LABELS, QUICK_DURATIONS, timeStats } from '../../core/poolTime.ts';
 import { equipmentOpen, openPoolTaskId, openTaskId, operationOpen, pool, poolPeriod, poolStatus, readingOpen, saving, statsSection, tab, tasks, today, weather } from '../state.ts';
 import { Disclosure, Frost, Sun, Wind } from './Icons.tsx';
@@ -121,7 +122,7 @@ function WaterCard({ status }: { status: PoolStatus }) {
 /** Temps passé cette semaine (lien vers les statistiques) + saisie d'une opération libre. */
 function TimeSummary() {
   const week = timeStats(pool.value?.log ?? [], 'week', today.value);
-  const goStats = () => { statsSection.value = 'piscine'; poolPeriod.value = 'week'; history.replaceState(null, '', '#stats'); tab.value = 'stats'; };
+  const goStats = () => { statsSection.value = 'piscine'; poolPeriod.value = 'week'; history.replaceState(null, '', '#stats'); leaveTab('stats', true); tab.value = 'stats'; };
   return (
     <ul class="group time-summary" id="time-summary">
       <li class="row">
@@ -175,7 +176,9 @@ function TaskGroup({ level, tasks: rows }: { level: Level; tasks: Row[] }) {
                 <span class="row-title">{t.name}</span>
                 <span class="row-sub">{t.reason}</span>
               </span>
-              <span class={`level-chip ${t.level}`}>{chipText(t)}</span>
+              {/* Le titre du groupe dit déjà « Au plus vite » ou « Possible » : seul le délai apporte quelque chose. */}
+              {t.level === 'soon' && <span class="level-delay">{chipText(t)}</span>}
+              <Disclosure />
             </button>
           </SwipeRow>
         ))}

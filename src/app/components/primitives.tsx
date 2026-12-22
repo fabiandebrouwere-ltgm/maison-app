@@ -1,7 +1,8 @@
 // Éléments d'interface réutilisables.
 import type { ComponentChildren } from 'preact';
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Task } from '../../core/types.ts';
+import { sheetDragIntent } from '../gestures.ts';
 import { GLYPHS, type GlyphName } from './Icons.tsx';
 
 export const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -99,15 +100,24 @@ export function Segmented<T extends string>({ id, name, value, options, onChange
 
 // ---------- feuille (bottom sheet) ----------
 export interface DragHandle {
+  /** Repère la zone de prise (styles.css : touch-action, sinon iOS interrompt le geste). */
+  'data-drag': string;
   onPointerDown: (e: PointerEvent) => void;
   onPointerMove: (e: PointerEvent) => void;
   onPointerUp: (e: PointerEvent) => void;
   onPointerCancel: (e: PointerEvent) => void;
 }
 
+/** Avancement du glissé (0 = ouverte, 1 = sortie) : sur la feuille pour son fond, sur la page pour son recul. */
+function setProgress(dlg: HTMLElement, p: number) {
+  for (const el of [dlg, document.documentElement]) {
+    if (p > 0) el.style.setProperty('--sheet-p', Math.min(1, p).toFixed(3)); else el.style.removeProperty('--sheet-p');
+  }
+}
+
 /**
  * <dialog> modal qui glisse depuis le bas. Fermeture animée par Fermer, Échap, toucher le fond
- * ou glisser vers le bas depuis la poignée. `onClosed` reçoit la valeur de fermeture.
+ * ou glisser vers le bas. `onClosed` reçoit la valeur de fermeture.
  */
 export function Sheet({ id, open, onClosed, labelledBy, children }: {
   id: string;
@@ -126,8 +136,9 @@ export function Sheet({ id, open, onClosed, labelledBy, children }: {
     dlg.classList.remove('closing', 'dragging', 'snap');
     dlg.style.transform = '';
     dlg.style.removeProperty('--drag');
+    setProgress(dlg, 0);
     if (dlg.open) dlg.close(value);
-    if (!document.querySelector('dialog.sheet[open]')) document.documentElement.classList.remove('locked');
+    if (!document.querySelector('dialog.sheet[open]')) document.documentElement.classList.remove('locked', 'receded', 'sheet-drag');
     onClosed(value);
   };
 
@@ -137,9 +148,10 @@ export function Sheet({ id, open, onClosed, labelledBy, children }: {
     closing.current = true;
     if (reducedMotion()) { finish(value); return; }
     dlg.classList.add('closing');
+    document.documentElement.classList.remove('receded'); // l'écran derrière revient en même temps
     const done = () => { if (closing.current) finish(value); };
     dlg.addEventListener('animationend', done, { once: true });
-    setTimeout(done, 400); // filet de sécurité si l'animation ne se déclenche pas
+    setTimeout(done, 450); // filet de sécurité si l'animation ne se déclenche pas
   };
 
   useLayoutEffect(() => {
@@ -148,48 +160,112 @@ export function Sheet({ id, open, onClosed, labelledBy, children }: {
     if (open && !dlg.open) {
       closing.current = false;
       dlg.classList.remove('closing', 'snap');
-      document.documentElement.classList.add('locked');
+      // L'écran derrière recule autour du centre visible, quel que soit le défilement.
+      document.documentElement.style.setProperty('--page-y', `${window.scrollY}px`);
+      document.documentElement.classList.add('locked', 'receded');
       dlg.showModal();
     } else if (!open && dlg.open) {
       close();
     }
   }, [open]);
 
-  // Glisser vers le bas depuis la poignée ou l'en-tête.
+  // Glisser vers le bas : depuis la poignée ou l'en-tête, ou depuis tout le contenu quand il est déjà en haut.
   const drag = useRef<{ y: number; lastY: number; lastT: number; v: number } | null>(null);
-  const onPointerDown = (e: PointerEvent) => {
+  const beginDrag = (y: number, t: number) => {
     const dlg = ref.current;
-    if (!dlg) return;
-    drag.current = { y: e.clientY, lastY: e.clientY, lastT: e.timeStamp, v: 0 };
+    if (!dlg || closing.current) return;
+    drag.current = { y, lastY: y, lastT: t, v: 0 };
     dlg.classList.add('dragging');
     dlg.classList.remove('snap');
-    (e.currentTarget as Element).setPointerCapture(e.pointerId);
+    document.documentElement.classList.add('sheet-drag');
   };
-  const onPointerMove = (e: PointerEvent) => {
+  const moveDrag = (y: number, t: number) => {
     const d = drag.current;
     const dlg = ref.current;
     if (!d || !dlg) return;
-    d.v = (e.clientY - d.lastY) / Math.max(1, e.timeStamp - d.lastT);
-    d.lastY = e.clientY;
-    d.lastT = e.timeStamp;
-    dlg.style.transform = `translateY(${Math.max(0, e.clientY - d.y)}px)`;
+    d.v = (y - d.lastY) / Math.max(1, t - d.lastT);
+    d.lastY = y;
+    d.lastT = t;
+    const dy = Math.max(0, y - d.y);
+    dlg.style.transform = `translateY(${dy}px)`;
+    // Le fond s'éclaircit et l'écran derrière avance à mesure que la feuille descend.
+    setProgress(dlg, dy / Math.max(1, dlg.offsetHeight));
   };
-  const onPointerUp = (e: PointerEvent) => {
+  const endDrag = (cancelled = false) => {
     const d = drag.current;
     const dlg = ref.current;
     if (!d || !dlg) return;
     drag.current = null;
-    const dy = Math.max(0, e.clientY - d.y);
+    const dy = Math.max(0, d.lastY - d.y);
     dlg.classList.remove('dragging');
-    if (dy > 110 || (dy > 30 && d.v > 0.6)) {
+    document.documentElement.classList.remove('sheet-drag');
+    if (!cancelled && (dy > 110 || (dy > 30 && d.v > 0.6))) {
       dlg.style.setProperty('--drag', `${dy}px`);
       close();
     } else {
       dlg.classList.add('snap');
       dlg.style.transform = '';
+      setProgress(dlg, 0);
     }
   };
-  const handle: DragHandle = { onPointerDown, onPointerMove, onPointerUp, onPointerCancel: onPointerUp };
+  const handle: DragHandle = {
+    'data-drag': '',
+    onPointerDown: (e) => {
+      beginDrag(e.clientY, e.timeStamp);
+      (e.currentTarget as Element).setPointerCapture(e.pointerId);
+    },
+    onPointerMove: (e) => moveDrag(e.clientY, e.timeStamp),
+    onPointerUp: () => endDrag(),
+    onPointerCancel: () => endDrag(true),
+  };
+
+  // Contenu : événements tactiles, seuls capables d'empêcher le défilement d'iOS une fois le geste reconnu.
+  const actions = useRef({ beginDrag, moveDrag, endDrag });
+  actions.current = { beginDrag, moveDrag, endDrag };
+  useEffect(() => {
+    const dlg = ref.current;
+    if (!dlg) return;
+    let start: { x: number; y: number } | null = null;
+    let active = false;
+    const down = (e: TouchEvent) => {
+      const t = e.touches[0];
+      const el = e.target as Element | null;
+      // Un deuxième doigt interrompt le geste ; la poignée a ses propres écouteurs.
+      if (active) { active = false; actions.current.endDrag(true); }
+      start = t && e.touches.length === 1 && dlg.scrollTop <= 0
+        && !el?.closest('[data-drag], input:not([type=radio]), textarea') ? { x: t.clientX, y: t.clientY } : null;
+    };
+    const move = (e: TouchEvent) => {
+      const t = e.touches[0];
+      if (!start || !t) return;
+      if (!active) {
+        const intent = sheetDragIntent(t.clientX - start.x, t.clientY - start.y);
+        if (intent === 'wait') return;
+        if (intent === 'no' || !e.cancelable) { start = null; return; }
+        active = true;
+        actions.current.beginDrag(t.clientY, e.timeStamp);
+      }
+      if (e.cancelable) e.preventDefault();
+      actions.current.moveDrag(t.clientY, e.timeStamp);
+    };
+    const end = (e: TouchEvent) => {
+      start = null;
+      if (!active) return;
+      active = false;
+      if (e.cancelable) e.preventDefault(); // pas de « clic » sur le bouton d'où part le glissé
+      actions.current.endDrag(e.type === 'touchcancel');
+    };
+    dlg.addEventListener('touchstart', down, { passive: true });
+    dlg.addEventListener('touchmove', move, { passive: false });
+    dlg.addEventListener('touchend', end);
+    dlg.addEventListener('touchcancel', end);
+    return () => {
+      dlg.removeEventListener('touchstart', down);
+      dlg.removeEventListener('touchmove', move);
+      dlg.removeEventListener('touchend', end);
+      dlg.removeEventListener('touchcancel', end);
+    };
+  }, []);
 
   return (
     <dialog

@@ -1,5 +1,6 @@
 // Habillage commun : grand titre, barre compacte, barre d'onglets, tirer pour actualiser.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { signal } from '@preact/signals';
 import { weeklyState } from '../../core/tasks.ts';
 import { load } from '../actions.ts';
 import { goToTab } from '../navigation.ts';
@@ -10,28 +11,34 @@ import { reducedMotion } from './primitives.tsx';
 
 const openSettings = () => { settingsOpen.value = true; };
 
-/** Grand titre ; une barre compacte prend le relais quand il sort de l'écran. */
+/** Grand titre sorti de l'écran : la barre compacte prend le relais. */
+const compactTitle = signal(false);
+
+/** Hors de <main>, qui recule derrière les feuilles : un élément fixe y perdrait sa position. */
+export function NavBar() {
+  const compact = compactTitle.value;
+  return (
+    <header id="navbar" class={`navbar${compact ? ' show' : ''}`}>
+      <span class="navbar-title" aria-hidden="true">{TAB_TITLES[tab.value]}</span>
+      <button class="icon-btn navbar-btn" aria-label="Réglages" tabIndex={compact ? 0 : -1} onClick={openSettings}><Gear /></button>
+    </header>
+  );
+}
+
 export function TitleBar() {
   const title = TAB_TITLES[tab.value];
   const row = useRef<HTMLDivElement>(null);
-  const [compact, setCompact] = useState(false);
   useEffect(() => {
     if (!row.current || !('IntersectionObserver' in window)) return;
-    const io = new IntersectionObserver(([e]) => setCompact(!e?.isIntersecting), { rootMargin: '-44px 0px 0px 0px' });
+    const io = new IntersectionObserver(([e]) => { compactTitle.value = !e?.isIntersecting; }, { rootMargin: '-44px 0px 0px 0px' });
     io.observe(row.current);
     return () => io.disconnect();
   }, []);
   return (
-    <>
-      <header id="navbar" class={`navbar${compact ? ' show' : ''}`}>
-        <span class="navbar-title" aria-hidden="true">{title}</span>
-        <button class="icon-btn navbar-btn" aria-label="Réglages" tabIndex={compact ? 0 : -1} onClick={openSettings}><Gear /></button>
-      </header>
-      <div class="title-row" id="title-row" ref={row}>
-        <h1 class="large-title" id="large-title">{title}</h1>
-        <button class="icon-btn" id="open-settings" aria-label="Réglages" onClick={openSettings}><Gear /></button>
-      </div>
-    </>
+    <div class="title-row" id="title-row" ref={row}>
+      <h1 class="large-title" id="large-title">{title}</h1>
+      <button class="icon-btn" id="open-settings" aria-label="Réglages" onClick={openSettings}><Gear /></button>
+    </div>
   );
 }
 
